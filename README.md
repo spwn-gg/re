@@ -60,3 +60,15 @@ respwn score --repo bench/django --model data/hybrid.pkl --project django/django
 ```
 
 Results, including Jev 1.14 for comparison: `docs/m3-decision-models.md`.
+
+## Any repo
+
+```sh
+respwn-eval --repo path/to/repo --db data/x.sqlite onboard --out data/x.pkl
+respwn score --repo path/to/repo --model data/x.pkl HEAD
+```
+
+`onboard` detects the repo's history style (squash vs merge-based) and label source
+(explicit "Regression in / Fixes: <sha>" vs SZZ), builds labels and features, and uses the
+general model (`train-general`, pooled over Django and QEMU) until the repo has 50+ risky
+labels, then a per-repo history model. Details and results: `docs/any-repo.md`.

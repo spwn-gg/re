@@ -55,8 +55,16 @@ def find_fix_links(repo: str | Path, mode: str = DEFAULT_MODE, merges: str = "fi
 
 def mainline(repo: str | Path, ref: str = "HEAD", merges: str = "first-parent") -> list[tuple[str, int]]:
     """(sha, commit_time) for every change on ``ref``, oldest first."""
-    out = run_git(repo, "log", *log_args(merges), "--reverse", "--format=%H %ct", ref)
-    return [(s, int(t)) for s, t in (line.split() for line in out.splitlines())]
+    # Some flags (--diff-merges) make git print patches for merge commits, so only
+    # lines carrying our marker are commit rows.
+    out = run_git(repo, "log", *log_args(merges), "--reverse", "--no-patch",
+                  "--format=@@C %H %ct", ref)
+    rows = []
+    for line in out.splitlines():
+        if line.startswith("@@C "):
+            _, sha, t = line.split()
+            rows.append((sha, int(t)))
+    return rows
 
 
 def build_labels(

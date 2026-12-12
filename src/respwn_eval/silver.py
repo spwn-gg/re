@@ -15,15 +15,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from respwn.git import run_git
-from respwn.history import is_docs, is_test
+from respwn.history import is_docs, is_fix_subject, is_test, log_args
 
 REVERT = re.compile(r"(?:this reverts commit|reverted)\s+(?:commit\s+)?([0-9a-f]{7,64})\b", re.IGNORECASE)
-FIX_SUBJECT = re.compile(
-    r"^Fixed #\d+(?:,\s*(?:Refs |Fixed )?#\d+)* -- (?:Fixed|Prevented|Corrected|Restored|Avoided)\b"
-    r"|\b(?:crash|regression|bug|incorrect|wrong)\b",
-    re.IGNORECASE,
+CODE_EXT = (
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx",
+    ".go", ".rs", ".java", ".kt", ".scala", ".rb", ".php", ".cs", ".swift", ".m", ".mm", ".sh", ".pl",
 )
-CODE_EXT = (".py", ".js", ".html", ".css")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.MULTILINE)
 TRIVIAL = re.compile(r"^\s*(#.*)?$")
 
@@ -37,11 +35,11 @@ class SilverLink:
 
 
 def is_bug_fix(subject: str) -> bool:
-    return bool(FIX_SUBJECT.search(subject))
+    return is_fix_subject(subject)
 
 
-def revert_links(repo: str | Path) -> list[SilverLink]:
-    log = run_git(repo, "log", "--first-parent", "--format=%H%x1f%ct%x1f%B%x1e", "-i", "-E",
+def revert_links(repo: str | Path, merges: str = "first-parent") -> list[SilverLink]:
+    log = run_git(repo, "log", *log_args(merges), "--format=%H%x1f%ct%x1f%B%x1e", "-i", "-E",
                   "--grep=reverts commit|reverted [0-9a-f]{7}")
     out = []
     for rec in log.split("\x1e"):
@@ -89,8 +87,10 @@ def _blame_fix(args: tuple[str, str, int, int]) -> list[tuple[str, str, int]]:
     return [(fix, b, fix_time) for b in blamed]
 
 
-def szz_links(repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8) -> list[SilverLink]:
-    log = run_git(repo, "log", "--first-parent", f"--since={since}", "--format=%H%x1f%ct%x1f%s")
+def szz_links(
+    repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8, merges: str = "first-parent"
+) -> list[SilverLink]:
+    log = run_git(repo, "log", *log_args(merges), f"--since={since}", "--format=%H%x1f%ct%x1f%s")
     fixes = []
     for line in log.splitlines():
         sha, ct, subj = line.split("\x1f", 2)

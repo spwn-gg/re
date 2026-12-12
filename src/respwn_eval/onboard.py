@@ -1,0 +1,67 @@
+"""Set up risk scoring for any repository (Mark's decision, 2026-12-12: general model first,
+then a per-repo model once the repo has enough labels of its own).
+
+    respwn-eval onboard --repo path/to/repo --general data/general.pkl --out data/<name>.pkl
+
+1. Detect the history mode and label source (respwn_eval.profile).
+2. Build labels (explicit blame, or SZZ when the repo does not name culprits) and history features.
+3. If the repo has at least MIN_RISKY risky commits whose label window has closed, train a
+   repo-specific history model and pair it with the general Groundhog stack; otherwise copy
+   the general model.
+"""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+from respwn.history import model_features
+from respwn.hybrid import HybridModel
+from respwn.model import RiskModel
+from respwn_eval import replay
+from respwn_eval.labels import Label, build_labels, mainline
+from respwn_eval.profile import detect
+from respwn_eval.store import Store
+
+MIN_RISKY = 50  # QEMU: a repo-only model beats the general one from about 50 risky labels
+
+
+def szz_labels(repo, merges: str, horizon_days: int = 365) -> list[Label]:
+    from respwn_eval.silver import szz_links
+
+    commits = mainline(repo, merges=merges)
+    now = max(t for _, t in commits)
+    links = szz_links(repo, since="2000-01-01", merges=merges)
+    by_bug: dict[str, list] = {}
+    for l in links:
+        by_bug.setdefault(l.bug_sha, []).append(l)
+    out = []
+    for sha, ct in commits:
+        if ct > now - horizon_days * replay.DAY:
+            continue
+        fixes = tuple(sorted(l.fix_sha for l in by_bug.get(sha, []) if 0 <= l.fix_time - ct <= horizon_days * replay.DAY))
+        out.append(Label(sha, ct, bool(fixes), fixes))
+    return out
+
+
+def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db_path: str | Path) -> dict:
+    repo = Path(repo)
+    prof = detect(repo)
+    store = Store(db_path)
+    labels = build_labels(repo, merges=prof.merges) if prof.label_source == "explicit" else szz_labels(repo, prof.merges)
+    store.save_labels(labels, 365)
+    replay.extract_history(repo, store, merges=prof.merges)
+    risky = sum(l.risky for l in labels)
+    general = HybridModel.load(general_path)
+    model = copy.deepcopy(general)
+    mode = "general"
+    if risky >= MIN_RISKY:
+        rows = replay._rows(store, 0, 2**40)
+        model.history = RiskModel("logistic", model_features(rows[0][1])).fit(
+            [f for _, f in rows], [l.risky for l, _ in rows]
+        )
+        mode = "per-repo"
+    model.profile = prof
+    model.mode = mode
+    model.save(out_path)
+    return {"profile": prof.__dict__, "labelled": len(labels), "risky": risky, "mode": mode, "model": str(out_path)}

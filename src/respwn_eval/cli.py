@@ -52,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
     th = sub.add_parser("train-hybrid", help="history model + stacked LLM verdict (needs cached LLM results)")
     th.add_argument("--llm-model", default="baseten/groundhog-1")
     th.add_argument("--out", default="data/hybrid.pkl")
+    tg = sub.add_parser("train-general", help="general model for any repo: history + Groundhog stack, pooled over repos")
+    tg.add_argument("--dbs", default="data/django.sqlite,data/qemu.sqlite")
+    tg.add_argument("--train-from", default="2015-01-01,2018-01-01", help="per db: first year with reliable labels")
+    tg.add_argument("--out", default="data/general.pkl")
+    ob = sub.add_parser("onboard", help="set up scoring for any repo (general model, or per-repo once it has labels)")
+    ob.add_argument("--general", default="data/general.pkl")
+    ob.add_argument("--out", required=True)
     for name in ("extract", "run"):
         sp = sub.add_parser(name)
         sp.add_argument("--start", default="2015-01-01")
@@ -66,6 +73,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "clone":
         prepare_clone(DJANGO_URL, repo)
         print(f"cloned to {repo} with push disabled")
+        return 0
+    if args.cmd == "train-general":
+        from respwn_eval.general import train_general
+
+        print(train_general(args.dbs.split(","), args.train_from.split(","), args.out))
         return 0
     check_clone(repo)
     store = Store(args.db)
@@ -135,6 +147,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         model.save(args.out)
         print(f"history model on {len(rows)} commits, stack on {len(stack)} commits with {args.llm_model} -> {args.out}")
+    elif args.cmd == "train-general":
+        from respwn_eval.general import train_general
+
+        print(train_general(args.dbs.split(","), args.train_from.split(","), args.out))
+    elif args.cmd == "onboard":
+        from respwn_eval.onboard import onboard
+
+        print(json.dumps(onboard(repo, args.general, args.out, args.db), indent=2))
     elif args.cmd == "run":
         report = replay.evaluate(store, replay.ts(args.start), replay.ts(args.end), replay.ts(args.recent_from))
         print(json.dumps(report, indent=2) if args.json else replay.render_markdown(report))
