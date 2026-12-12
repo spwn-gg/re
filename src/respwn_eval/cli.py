@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="respwn-eval")
     p.add_argument("--repo", default="bench/django", help="local benchmark clone")
     p.add_argument("--db", default="data/django.sqlite")
+    p.add_argument("--merges", choices=("first-parent", "no-merges"), default="first-parent",
+                   help="which commits are changes: mainline (Django) or every non-merge patch (QEMU)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("clone", help="clone Django locally with pushing disabled")
     lab = sub.add_parser("labels", help="build gold labels from regression-fix commits")
@@ -69,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     store = Store(args.db)
 
     if args.cmd == "labels":
-        labels = build_labels(repo, args.horizon_days, mode=args.mode)
+        labels = build_labels(repo, args.horizon_days, mode=args.mode, merges=args.merges)
         store.save_labels(labels, args.horizon_days)
         risky = sum(l.risky for l in labels)
         print(f"{len(labels)} labelled commits, {risky} risky ({risky / len(labels):.2%}), horizon {args.horizon_days}d")
@@ -80,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"extracted features for {n} new commits")
     elif args.cmd == "extract-history":
-        print(f"extracted history features for {replay.extract_history(repo, store)} new commits")
+        print(f"extracted history features for {replay.extract_history(repo, store, merges=args.merges)} new commits")
     elif args.cmd == "rolling":
         res = replay.rolling(
             store, [int(y) for y in args.years.split(",")], replay.ts(args.train_from),

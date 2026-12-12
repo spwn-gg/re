@@ -37,10 +37,24 @@ class LoggedCommit:
         return self.message.split("\n", 1)[0]
 
 
-def stream_log(repo: str | Path, tip: str) -> Iterator[LoggedCommit]:
-    """First-parent commits reachable from ``tip``, oldest first, with numstat."""
+HISTORY_MODES = ("first-parent", "no-merges")
+
+
+def log_args(merges: str) -> list[str]:
+    """Which commits count as changes. Django-style repos squash or rebase onto mainline
+    (first-parent). Merge-based repos such as QEMU land patches through merge commits;
+    there each non-merge patch is a change, in topological order (parents first)."""
+    if merges == "first-parent":
+        return ["--first-parent", "--diff-merges=first-parent"]
+    if merges == "no-merges":
+        return ["--no-merges", "--topo-order"]
+    raise ValueError(f"unknown history mode {merges!r}")
+
+
+def stream_log(repo: str | Path, tip: str, merges: str = "first-parent") -> Iterator[LoggedCommit]:
+    """Changes reachable from ``tip``, oldest first, with numstat."""
     out = run_git(
-        repo, "log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--no-renames",
+        repo, "log", *log_args(merges), "--reverse", "--no-renames",
         "--numstat", "--format=%x1e%H%x1f%ae%x1f%ct%x1f%B%x1f", tip,
     )
     for rec in out.split("\x1e"):

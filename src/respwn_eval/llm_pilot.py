@@ -35,7 +35,7 @@ def sample(store, n_safe: int, years=(2021, 2025), seed: int = 7) -> list:
     return sorted(risky + random.Random(seed).sample(safe, n_safe), key=lambda l: l.commit_time)
 
 
-def save_history_scores(store, train_label) -> None:
+def save_history_scores(store, train_label, train_from: str = "2015-01-01") -> None:
     """Out-of-time history-model scores for test years (default model, rolling)."""
     from respwn.model import RiskModel
     from respwn import history
@@ -43,7 +43,7 @@ def save_history_scores(store, train_label) -> None:
     rows = []
     for year in range(2021, 2026):
         y0, y1 = replay.ts(f"{year}-01-01"), replay.ts(f"{year + 1}-01-01")
-        train = replay._rows(store, replay.ts("2015-01-01"), y0 - 365 * replay.DAY)
+        train = replay._rows(store, replay.ts(train_from), y0 - 365 * replay.DAY)
         test = replay._rows(store, y0, y1)
         names = history.model_features(train[0][1])
         y = [train_label(l) for l, _ in train]

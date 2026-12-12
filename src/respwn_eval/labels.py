@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from respwn.git import GitError, run_git
+from respwn.history import log_args
 from respwn.regressions import DEFAULT_MODE, GREP, referenced_shas
 
 DAY = 86400
@@ -34,8 +35,8 @@ class Label:
     fixes: tuple[str, ...]  # fix commits within the horizon
 
 
-def find_fix_links(repo: str | Path, mode: str = DEFAULT_MODE) -> list[FixLink]:
-    log = run_git(repo, "log", "--first-parent", "--format=%H%x1f%ct%x1f%B%x1e", "-i", "-E", f"--grep={GREP}")
+def find_fix_links(repo: str | Path, mode: str = DEFAULT_MODE, merges: str = "first-parent") -> list[FixLink]:
+    log = run_git(repo, "log", *log_args(merges), "--format=%H%x1f%ct%x1f%B%x1e", "-i", "-E", f"--grep={GREP}")
     links = []
     for rec in log.split("\x1e"):
         rec = rec.strip()
@@ -52,21 +53,21 @@ def find_fix_links(repo: str | Path, mode: str = DEFAULT_MODE) -> list[FixLink]:
     return links
 
 
-def mainline(repo: str | Path, ref: str = "HEAD") -> list[tuple[str, int]]:
-    """(sha, commit_time) for every first-parent commit on ``ref``, oldest first."""
-    out = run_git(repo, "log", "--first-parent", "--reverse", "--format=%H %ct", ref)
+def mainline(repo: str | Path, ref: str = "HEAD", merges: str = "first-parent") -> list[tuple[str, int]]:
+    """(sha, commit_time) for every change on ``ref``, oldest first."""
+    out = run_git(repo, "log", *log_args(merges), "--reverse", "--format=%H %ct", ref)
     return [(s, int(t)) for s, t in (line.split() for line in out.splitlines())]
 
 
 def build_labels(
     repo: str | Path, horizon_days: int = 365, now: int | None = None, ref: str = "HEAD",
-    mode: str = DEFAULT_MODE,
+    mode: str = DEFAULT_MODE, merges: str = "first-parent",
 ) -> list[Label]:
-    commits = mainline(repo, ref)
+    commits = mainline(repo, ref, merges)
     if now is None:
-        now = commits[-1][1]
+        now = max(t for _, t in commits)
     cutoff = now - horizon_days * DAY
-    links = find_fix_links(repo, mode)
+    links = find_fix_links(repo, mode, merges)
     by_bug: dict[str, list[FixLink]] = {}
     for link in links:
         by_bug.setdefault(link.bug_sha, []).append(link)

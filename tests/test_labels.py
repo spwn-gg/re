@@ -62,3 +62,11 @@ def test_silver_labels_respect_horizon(tmp_path):
     st.save_silver([SilverLink("f1", 100 * 86400, "a", "szz"), SilverLink("f2", 500 * 86400, "b", "szz")], "szz")
     assert st.silver_risky(("szz",)) == {"a"}
     assert st.silver_risky(()) == set()
+
+
+def test_fixes_trailer_counts_as_blame():
+    from respwn.regressions import referenced_shas
+
+    msg = "hw/foo: fix crash\n\nFixes: 1234567890ab (\"hw/foo: add bar\")\nSigned-off-by: X"
+    assert referenced_shas(msg, "strict") == ["1234567890ab"]
+    assert referenced_shas("This fixes: abcdef1 maybe", "strict") == []

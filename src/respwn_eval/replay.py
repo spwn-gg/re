@@ -90,12 +90,12 @@ DAY = 86400
 HORIZON_DAYS = 365
 
 
-def extract_history(repo: Path, store: Store, ref: str = "HEAD") -> int:
+def extract_history(repo: Path, store: Store, ref: str = "HEAD", merges: str = "first-parent") -> int:
     """One pass over mainline; features at each labelled commit come from the state before it."""
     wanted = {l.sha for l in store.labels()}
     state = _history.HistoryState()
     n = 0
-    for c in _history.stream_log(repo, ref):
+    for c in _history.stream_log(repo, ref, merges):
         if c.sha in wanted and store.get_features(c.sha, "history", _history.VERSION) is None:
             store.put_features(c.sha, "history", _history.VERSION, state.features(c))
             n += 1
