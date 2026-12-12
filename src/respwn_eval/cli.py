@@ -13,6 +13,17 @@ from respwn_eval.safety import check_clone, check_environment, prepare_clone
 from respwn_eval.store import Store
 from respwn.regressions import DEFAULT_MODE, MODES
 
+# Training labels. Test metrics always use gold labels only.
+# Mark's decision (2026-12-12): train on gold plus SZZ silver labels.
+TRAIN_LABELS = {"gold": (), "gold+szz": ("szz",), "gold+szz+revert": ("szz", "revert")}
+DEFAULT_TRAIN_LABELS = "gold+szz"
+
+
+def _train_label(store, choice):
+    extra = store.silver_risky(TRAIN_LABELS[choice])
+    return lambda l: l.risky or l.sha in extra
+
+
 DJANGO_URL = "https://github.com/django/django.git"
 
 
@@ -30,9 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     roll.add_argument("--years", default="2021,2022,2023,2024,2025")
     roll.add_argument("--train-from", default="2015-01-01")
     roll.add_argument("--json", action="store_true")
+    roll.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
+    sub.add_parser("silver", help="build silver links (SZZ blame tracing and reverts), ~1 minute")
     tr = sub.add_parser("train", help="train a model on every commit whose label window has closed")
     tr.add_argument("--kind", choices=("logistic", "boosted"), default="logistic")
     tr.add_argument("--out", default="data/model.pkl")
+    tr.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
     for name in ("extract", "run"):
         sp = sub.add_parser(name)
         sp.add_argument("--start", default="2015-01-01")
@@ -65,14 +79,31 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "extract-history":
         print(f"extracted history features for {replay.extract_history(repo, store)} new commits")
     elif args.cmd == "rolling":
-        res = replay.rolling(store, [int(y) for y in args.years.split(",")], replay.ts(args.train_from))
+        res = replay.rolling(
+            store, [int(y) for y in args.years.split(",")], replay.ts(args.train_from),
+            train_label=_train_label(store, args.train_labels),
+        )
         print(json.dumps(res, indent=2, default=str) if args.json else replay.render_rolling(res))
+    elif args.cmd == "silver":
+        from respwn_eval.silver import revert_links, szz_links
+
+        szz, rev = szz_links(repo), revert_links(repo)
+        store.save_silver(szz, "szz")
+        store.save_silver(rev, "revert")
+        print(f"{len(szz)} SZZ links, {len(rev)} revert links")
     elif args.cmd == "train":
         rows = replay._rows(store, 0, 2**40)
         from respwn.model import RiskModel
 
-        names = sorted(rows[0][1])
-        RiskModel(args.kind, names).fit([f for _, f in rows], [l.risky for l, _ in rows]).save(args.out)
+        from respwn.history import model_features
+
+        names = model_features(rows[0][1])
+        label = _train_label(store, args.train_labels)
+        y = [label(l) for l, _ in rows]
+        gold = [l.risky for l, _ in rows]
+        RiskModel(args.kind, names).fit(
+            [f for _, f in rows], y, calibrate_to=gold if y != gold else None
+        ).save(args.out)
         print(f"trained {args.kind} on {len(rows)} commits -> {args.out}")
     elif args.cmd == "run":
         report = replay.evaluate(store, replay.ts(args.start), replay.ts(args.end), replay.ts(args.recent_from))

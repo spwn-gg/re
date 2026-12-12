@@ -33,6 +33,7 @@ and for a recent slice (from 2025-06-01) meant to sit after LLM training cutoffs
 
 ```sh
 respwn-eval --repo bench/django extract-history   # one mainline pass, ~25 s
+respwn-eval --repo bench/django silver            # SZZ and revert links, ~1 min
 respwn-eval --repo bench/django rolling           # logistic vs boosted, test years 2021-2025
 respwn-eval --repo bench/django train             # final model -> data/model.pkl
 respwn score --repo bench/django --model data/model.pkl HEAD
@@ -40,4 +41,6 @@ respwn score --repo bench/django --model data/model.pkl HEAD
 
 History features (file age, churn, authors, known regressions in the files, author
 experience, change spread) come from `respwn.history.HistoryState`, which only sees
-commits before the one being scored. Results: `docs/m2-history-model.md`.
+commits before the one being scored. The default model trains on the original labels
+plus SZZ labels (git blame on lines each bug fix changed) and is recalibrated to the
+original labels. Results: `docs/m2-history-model.md`.

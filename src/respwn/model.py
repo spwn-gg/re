@@ -46,14 +46,30 @@ class RiskModel:
         )
         return CalibratedClassifierCV(gbm, method="sigmoid", cv=3)
 
-    def fit(self, rows: list[dict[str, float]], labels: list[bool]) -> "RiskModel":
+    def fit(
+        self, rows: list[dict[str, float]], labels: list[bool], calibrate_to: list[bool] | None = None
+    ) -> "RiskModel":
+        """Fit on ``labels``. If ``calibrate_to`` is given (e.g. gold labels when training on
+        gold+silver), map scores to probabilities of *those* labels using out-of-fold scores,
+        so the output keeps its meaning: chance of a confirmed regression within a year."""
         X = np.array([transform(r, self.feature_names) for r in rows])
-        self._model = self._build().fit(X, np.array(labels, dtype=int))
+        y = np.array(labels, dtype=int)
+        self._recal = None
+        if calibrate_to is not None:
+            from sklearn.linear_model import LogisticRegression
+            from sklearn.model_selection import cross_val_predict
+
+            oof = cross_val_predict(self._build(), X, y, cv=3, method="predict_proba")[:, 1]
+            self._recal = LogisticRegression().fit(_logit(oof)[:, None], np.array(calibrate_to, dtype=int))
+        self._model = self._build().fit(X, y)
         return self
 
     def predict(self, rows: list[dict[str, float]]) -> list[float]:
         X = np.array([transform(r, self.feature_names) for r in rows])
-        return self._model.predict_proba(X)[:, 1].tolist()
+        p = self._model.predict_proba(X)[:, 1]
+        if getattr(self, "_recal", None) is not None:
+            p = self._recal.predict_proba(_logit(p)[:, None])[:, 1]
+        return p.tolist()
 
     def weights(self) -> dict[str, float] | None:
         """Standardized logistic weights (per one standard deviation of log1p feature)."""
@@ -68,3 +84,8 @@ class RiskModel:
     @staticmethod
     def load(path: str | Path) -> "RiskModel":
         return pickle.loads(Path(path).read_bytes())
+
+
+def _logit(p):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p))

@@ -50,3 +50,15 @@ def test_label_modes():
     breakage = "Fixed test failure under Python 2.x introduced in 1234567"
     assert referenced_shas(breakage, "breakage") == ["1234567"]
     assert referenced_shas("Fixed a documentation warning introduced by 3f1c7b7", "breakage") == []
+
+
+def test_silver_labels_respect_horizon(tmp_path):
+    from respwn_eval.labels import Label
+    from respwn_eval.silver import SilverLink
+    from respwn_eval.store import Store
+
+    st = Store(tmp_path / "s.sqlite")
+    st.save_labels([Label("a", 0, False, ()), Label("b", 0, False, ())], 365)
+    st.save_silver([SilverLink("f1", 100 * 86400, "a", "szz"), SilverLink("f2", 500 * 86400, "b", "szz")], "szz")
+    assert st.silver_risky(("szz",)) == {"a"}
+    assert st.silver_risky(()) == set()

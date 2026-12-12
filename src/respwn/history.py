@@ -90,6 +90,13 @@ RICH_FEATURES = {
 }
 
 
+def model_features(names) -> list[str]:
+    """Features the default model uses. Mark's decision (2026-12-12): the richer groups are
+    computed and kept for experiments but left out of the model, as they showed no gain."""
+    rich = {n for group in RICH_FEATURES.values() for n in group}
+    return sorted(n for n in names if n not in rich)
+
+
 def _count_since(times: list[int], since: int) -> int:
     """Number of sorted timestamps strictly after ``since``. Lists are kept sorted."""
     return len(times) - bisect.bisect_right(times, since)

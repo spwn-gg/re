@@ -128,14 +128,17 @@ def rolling(
         if not test:
             continue
         labels = [l.risky for l, _ in test]
-        names = feature_names or sorted(train[0][1])
+        names = feature_names or _history.model_features(train[0][1])
         train_y = [train_label(l) if train_label else l.risky for l, _ in train]
         scorers = {
             "random": [BASELINES["random"](l.sha, f) for l, f in test],
             "diff_size": [f["lines_changed"] for l, f in test],
         }
         for kind in kinds:
-            m = RiskModel(kind, names).fit([f for _, f in train], train_y)
+            gold = [l.risky for l, _ in train]
+            m = RiskModel(kind, names).fit(
+                [f for _, f in train], train_y, calibrate_to=gold if train_y != gold else None
+            )
             scorers[kind] = m.predict([f for _, f in test])
             if kind == "logistic":
                 results["weights"][year] = m.weights()
