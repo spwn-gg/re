@@ -47,6 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     tr.add_argument("--kind", choices=("logistic", "boosted"), default="logistic")
     tr.add_argument("--out", default="data/model.pkl")
     tr.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
+    th = sub.add_parser("train-hybrid", help="history model + stacked LLM verdict (needs cached LLM results)")
+    th.add_argument("--llm-model", default="baseten/groundhog-1")
+    th.add_argument("--out", default="data/hybrid.pkl")
     for name in ("extract", "run"):
         sp = sub.add_parser(name)
         sp.add_argument("--start", default="2015-01-01")
@@ -105,6 +108,31 @@ def main(argv: list[str] | None = None) -> int:
             [f for _, f in rows], y, calibrate_to=gold if y != gold else None
         ).save(args.out)
         print(f"trained {args.kind} on {len(rows)} commits -> {args.out}")
+    elif args.cmd == "train-hybrid":
+        from respwn.history import model_features
+        from respwn.hybrid import HybridModel
+        from respwn.model import RiskModel
+        from respwn_eval import llm_pilot
+
+        llm_pilot.init(store)
+        rows = replay._rows(store, 0, 2**40)
+        label = _train_label(store, DEFAULT_TRAIN_LABELS)
+        y = [label(l) for l, _ in rows]
+        hist = RiskModel("logistic", model_features(rows[0][1])).fit(
+            [f for _, f in rows], y, calibrate_to=[l.risky for l, _ in rows]
+        )
+        oot = dict(store.db.execute("SELECT sha, score FROM history_scores"))
+        if not oot:
+            llm_pilot.save_history_scores(store, label)
+            oot = dict(store.db.execute("SELECT sha, score FROM history_scores"))
+        stack = [(l, oot[l.sha], llm_pilot.cached(store, l.sha, args.llm_model)) for l, _ in rows if l.sha in oot]
+        stack = [(l, h, d) for l, h, d in stack if d]
+        model = HybridModel(hist, args.llm_model).fit_stack(
+            [h for _, h, _ in stack], [d["signals"]["risk_score"] for _, _, d in stack],
+            [d["p"] for _, _, d in stack], [l.risky for l, _, _ in stack],
+        )
+        model.save(args.out)
+        print(f"history model on {len(rows)} commits, stack on {len(stack)} commits with {args.llm_model} -> {args.out}")
     elif args.cmd == "run":
         report = replay.evaluate(store, replay.ts(args.start), replay.ts(args.end), replay.ts(args.recent_from))
         print(json.dumps(report, indent=2) if args.json else replay.render_markdown(report))
