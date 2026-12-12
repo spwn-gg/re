@@ -46,9 +46,15 @@ see `scripts/third_repo_eval.py`.
 | repo | commits / risky | random | diff size | general | per-repo |
 |---|---|---|---|---|---|
 | flask | 810 / 25 | 0.033 | 0.166 | 0.186 (ROC 0.871) | 0.239 (ROC 0.886) |
+| pandas | 11,388 / 1,288 | 0.116 | 0.230 | 0.248 (ROC 0.710) | 0.336 (ROC 0.794) |
 
-The general model ranks well on flask but under-predicts its rate (1.3% mean vs 3.1%), because
-SZZ labels are denser than explicit ones. Ranking and buckets on a fresh repo are therefore
-conservative until per-repo retraining kicks in.
+Pandas has no culprit references, and SZZ marks 11% of its commits risky (pandas tags most fixes
+"BUG:"), well above the ~4% confirmed-regression rate on Django and QEMU. A per-repo model trained on
+those labels ranks well but its raw probabilities put 29% of 2024 pandas commits in "high".
+
+**Scale for SZZ repos** (`respwn.model.match_mean`, open for Mark): the per-repo model keeps its
+ranking, but its log-odds are shifted so its mean equals the general model's mean on that repo, so
+buckets mean "confirmed-regression risk" everywhere. Pandas 2024, history only: 0% high, 3% medium;
+with a middling Groundhog verdict, 1% high, 11% medium. Flask: 1% high, 4% medium.
 
 Scripts: `scripts/general_model_eval.py`, `scripts/third_repo_eval.py`.

@@ -64,3 +64,16 @@ def test_onboard_keeps_general_model_below_label_threshold(make_repo, tmp_path):
     out = onboard_mod.onboard(repo, general, tmp_path / "a.pkl", tmp_path / "a.sqlite")
     assert out["mode"] == "general" and out["risky"] == 1
     assert HybridModel.load(tmp_path / "a.pkl").mode == "general"
+
+
+def test_match_mean_keeps_ranking_and_moves_scale():
+    from respwn.model import match_mean
+
+    class Inner:
+        def predict(self, rows):
+            return [r["p"] for r in rows]
+
+    rows = [{"p": p} for p in (0.05, 0.1, 0.2, 0.4)]
+    r = match_mean(Inner(), rows, 0.03)
+    out = r.predict(rows)
+    assert abs(sum(out) / 4 - 0.03) < 1e-4 and out == sorted(out)

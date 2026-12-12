@@ -13,11 +13,13 @@ then a per-repo model once the repo has enough labels of its own).
 from __future__ import annotations
 
 import copy
+
+import numpy as np
 from pathlib import Path
 
 from respwn.history import model_features
 from respwn.hybrid import HybridModel
-from respwn.model import RiskModel
+from respwn.model import RiskModel, match_mean
 from respwn_eval import replay
 from respwn_eval.labels import Label, build_labels, mainline
 from respwn_eval.profile import detect
@@ -57,9 +59,13 @@ def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db
     mode = "general"
     if risky >= MIN_RISKY:
         rows = replay._rows(store, 0, 2**40)
-        model.history = RiskModel("logistic", model_features(rows[0][1])).fit(
-            [f for _, f in rows], [l.risky for l, _ in rows]
-        )
+        feats = [f for _, f in rows]
+        repo_model = RiskModel("logistic", model_features(rows[0][1])).fit(feats, [l.risky for l, _ in rows])
+        if prof.label_source == "szz":
+            # SZZ labels are denser than confirmed regressions: keep the repo's ranking, but
+            # put it on the general model's scale so buckets mean the same on every repo.
+            repo_model = match_mean(repo_model, feats, float(np.mean(general.history.predict(feats))))
+        model.history = repo_model
         mode = "per-repo"
     model.profile = prof
     model.mode = mode
