@@ -229,4 +229,4 @@ def assess_decision(snap: RepoSnapshot, model: str, project: str, with_message: 
 
 
 def is_decision_model(model: str) -> bool:
-    return model.startswith(("baseten/groundhog", "typesafe/jev", "cloudflare/clef", "inception/mercury-decide", "liquid/d1"))
+    return model.startswith(("baseten/groundhog", "typesafe/jev", "~typesafe/jev", "cloudflare/clef", "inception/mercury-decide", "liquid/d1"))

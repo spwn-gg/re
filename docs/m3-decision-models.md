@@ -46,3 +46,27 @@ it relies on that: removing the commit message (diff only) leaves ROC-AUC unchan
 is largest in 2021-2022, though, so some memorization of older commits can't be ruled out.
 A clean answer needs commits from after the model's training cutoff, whose labels won't be
 complete until late 2027.
+
+## Jev 1.14 compared (added after Groundhog)
+
+`typesafe/jev-1.14`, same questions and inputs, all 5,042 test commits, $0.40 including the sample.
+
+| Scorer, full 2021-2025 | PR-AUC | ROC-AUC | Recall in top 10% |
+| --- | ---: | ---: | ---: |
+| history model | 0.186 | 0.816 | 40% |
+| Groundhog verdict | **0.261** | 0.854 | **53%** |
+| Jev verdict | 0.215 | 0.856 | 48% |
+| Groundhog and Jev averaged (by rank) | 0.264 | 0.862 | 53% |
+
+PR-AUC by year, Groundhog vs Jev: 2021 0.250 vs 0.208, 2022 0.384 vs 0.302, 2023 0.304 vs 0.241,
+2024 0.233 vs 0.249, 2025 0.197 vs 0.181.
+
+| Combined with history, 2023-2025 | PR-AUC | ROC-AUC | Recall in top 10% | Calibration error |
+| --- | ---: | ---: | ---: | ---: |
+| history + Groundhog | **0.259** | 0.851 | 50% | 0.010 |
+| history + Jev | 0.242 | 0.853 | 49% | 0.009 |
+| history + both | 0.256 | 0.857 | 49% | 0.011 |
+
+Jev's own verdict: medium for 23% of commits, holding 73% of risky ones; high for 3 commits, none risky.
+Both models rank about equally well overall (ROC-AUC), but Groundhog puts more risky commits at the very
+top (PR-AUC), which is what reviewers see first. Using both costs twice as much for no clear gain.
