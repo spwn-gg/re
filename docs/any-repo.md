@@ -52,7 +52,7 @@ Pandas has no culprit references, and SZZ marks 11% of its commits risky (pandas
 "BUG:"), well above the ~4% confirmed-regression rate on Django and QEMU. A per-repo model trained on
 those labels ranks well but its raw probabilities put 29% of 2024 pandas commits in "high".
 
-**Scale for SZZ repos** (`respwn.model.match_mean`, open for Mark): the per-repo model keeps its
+**Scale for SZZ repos** (`respwn.model.match_mean`, Mark's decision 2026-12-12): the per-repo model keeps its
 ranking, but its log-odds are shifted so its mean equals the general model's mean on that repo, so
 buckets mean "confirmed-regression risk" everywhere. Pandas 2024, history only: 0% high, 3% medium;
 with a middling Groundhog verdict, 1% high, 11% medium. Flask: 1% high, 4% medium.
