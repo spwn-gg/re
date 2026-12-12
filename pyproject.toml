@@ -3,7 +3,11 @@ name = "respwn"
 version = "0.1.0"
 description = "Estimate the risk that a code change will need a later fix."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+  "numpy>=1.26",
+  "scikit-learn>=1.5",
+  "lightgbm>=4.3",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

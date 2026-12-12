@@ -9,21 +9,14 @@ because their regressions may not have been found yet.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from respwn.git import GitError, run_git
+from respwn.regressions import DEFAULT_MODE, GREP, referenced_shas
 
 DAY = 86400
 
-REFERENCE = re.compile(
-    r"(?:regression\s+(?:in|introduced\s+(?:in|by)|caused\s+by|from)"
-    r"|introduced\s+(?:in|by)|caused\s+by)"
-    r"\s+(?:commit\s+)?([0-9a-f]{7,40})\b",
-    re.IGNORECASE,
-)
-GREP = r"regression (in|introduced|caused)|introduced (in|by)|caused by"
 
 
 @dataclass(frozen=True)
@@ -41,7 +34,7 @@ class Label:
     fixes: tuple[str, ...]  # fix commits within the horizon
 
 
-def find_fix_links(repo: str | Path) -> list[FixLink]:
+def find_fix_links(repo: str | Path, mode: str = DEFAULT_MODE) -> list[FixLink]:
     log = run_git(repo, "log", "--first-parent", "--format=%H%x1f%ct%x1f%B%x1e", "-i", "-E", f"--grep={GREP}")
     links = []
     for rec in log.split("\x1e"):
@@ -49,7 +42,7 @@ def find_fix_links(repo: str | Path) -> list[FixLink]:
         if not rec:
             continue
         fix_sha, ct, body = rec.split("\x1f", 2)
-        for short in sorted(set(REFERENCE.findall(body))):
+        for short in referenced_shas(body, mode):
             try:
                 bug = run_git(repo, "rev-parse", "--verify", "-q", f"{short}^{{commit}}").strip()
             except GitError:
@@ -66,13 +59,14 @@ def mainline(repo: str | Path, ref: str = "HEAD") -> list[tuple[str, int]]:
 
 
 def build_labels(
-    repo: str | Path, horizon_days: int = 365, now: int | None = None, ref: str = "HEAD"
+    repo: str | Path, horizon_days: int = 365, now: int | None = None, ref: str = "HEAD",
+    mode: str = DEFAULT_MODE,
 ) -> list[Label]:
     commits = mainline(repo, ref)
     if now is None:
         now = commits[-1][1]
     cutoff = now - horizon_days * DAY
-    links = find_fix_links(repo)
+    links = find_fix_links(repo, mode)
     by_bug: dict[str, list[FixLink]] = {}
     for link in links:
         by_bug.setdefault(link.bug_sha, []).append(link)

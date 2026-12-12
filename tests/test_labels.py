@@ -37,3 +37,16 @@ def test_non_regression_mentions_are_ignored(make_repo):
         (900, "c.py", "1\n", "Newest"),
     ])
     assert find_fix_links(repo) == []
+
+
+def test_label_modes():
+    from respwn.regressions import referenced_shas
+
+    assert referenced_shas("Regression in abcdef1.", "strict") == ["abcdef1"]
+    neutral = "Removed BaseCommand.stdin introduced in abcdef1."
+    assert referenced_shas(neutral, "strict") == []
+    assert referenced_shas(neutral, "breakage") == []
+    assert referenced_shas(neutral, "any") == ["abcdef1"]
+    breakage = "Fixed test failure under Python 2.x introduced in 1234567"
+    assert referenced_shas(breakage, "breakage") == ["1234567"]
+    assert referenced_shas("Fixed a documentation warning introduced by 3f1c7b7", "breakage") == []

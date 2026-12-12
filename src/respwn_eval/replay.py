@@ -78,3 +78,100 @@ def render_markdown(report: dict) -> str:
             cells += [f"{r['pr_auc']:.3f}", f"{r['roc_auc']:.3f}", f"{r['recall_at_10pct']:.2f}"]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+# --- Milestone 2: history features and rolling model evaluation -------------
+
+from respwn import history as _history  # noqa: E402
+from respwn.model import KINDS, RiskModel  # noqa: E402
+from respwn_eval.metrics import brier, calibration_error  # noqa: E402
+
+DAY = 86400
+HORIZON_DAYS = 365
+
+
+def extract_history(repo: Path, store: Store, ref: str = "HEAD") -> int:
+    """One pass over mainline; features at each labelled commit come from the state before it."""
+    wanted = {l.sha for l in store.labels()}
+    state = _history.HistoryState()
+    n = 0
+    for c in _history.stream_log(repo, ref):
+        if c.sha in wanted and store.get_features(c.sha, "history", _history.VERSION) is None:
+            store.put_features(c.sha, "history", _history.VERSION, state.features(c))
+            n += 1
+        state.apply(c)
+    store.commit()
+    return n
+
+
+def _rows(store: Store, start: int, end: int):
+    out = []
+    for l in store.labels(start, end):
+        f = store.get_features(l.sha, "history", _history.VERSION)
+        if f is None:
+            raise RuntimeError(f"history features missing for {l.sha}; run extract first")
+        out.append((l, f))
+    return out
+
+
+def rolling(store: Store, test_years: list[int], train_from: int, horizon_days: int = HORIZON_DAYS) -> dict:
+    """Per test year Y: train on commits whose label window closed before Y began."""
+    results: dict = {"years": {}, "pooled": {}, "weights": {}}
+    pooled: dict[str, tuple[list[float], list[bool]]] = {}
+    for year in test_years:
+        y0, y1 = ts(f"{year}-01-01"), ts(f"{year + 1}-01-01")
+        train = _rows(store, train_from, y0 - horizon_days * DAY)
+        test = _rows(store, y0, y1)
+        if not test:
+            continue
+        labels = [l.risky for l, _ in test]
+        names = sorted(train[0][1])
+        scorers = {
+            "random": [BASELINES["random"](l.sha, f) for l, f in test],
+            "diff_size": [f["lines_changed"] for l, f in test],
+        }
+        for kind in KINDS:
+            m = RiskModel(kind, names).fit([f for _, f in train], [l.risky for l, _ in train])
+            scorers[kind] = m.predict([f for _, f in test])
+            if kind == "logistic":
+                results["weights"][year] = m.weights()
+        year_res = {}
+        for name, scores in scorers.items():
+            s = summarize(scores, labels)
+            if name in KINDS:
+                s["brier"] = brier(scores, labels)
+                s["calibration_error"] = calibration_error(scores, labels)
+            year_res[name] = s
+            ps, pl = pooled.setdefault(name, ([], []))
+            ps.extend(scores) if name in KINDS else ps.extend(_rank01(scores))
+            pl.extend(labels)
+        year_res["_train"] = {"n": len(train), "risky": sum(l.risky for l, _ in train)}
+        results["years"][year] = year_res
+    for name, (ps, pl) in pooled.items():
+        results["pooled"][name] = summarize(ps, pl)
+    return results
+
+
+def _rank01(scores: list[float]) -> list[float]:
+    """Within-year percentile ranks, so unscaled baselines can be pooled across years."""
+    order = sorted(range(len(scores)), key=lambda i: scores[i])
+    out = [0.0] * len(scores)
+    for r, i in enumerate(order):
+        out[i] = r / max(1, len(scores) - 1)
+    return out
+
+
+def render_rolling(res: dict) -> str:
+    names = ["random", "diff_size", *KINDS]
+    lines = [
+        "| Test year | Train commits (risky) | Test commits (risky) | " + " | ".join(names) + " |",
+        "| --- | ---: | ---: | " + " | ".join("---:" for _ in names) + " |",
+    ]
+    for year, r in res["years"].items():
+        t = r["_train"]
+        first = r["random"]
+        cells = [str(year), f"{t['n']} ({t['risky']})", f"{first['n']} ({first['risky']})"]
+        cells += [f"{r[n]['pr_auc']:.3f}" for n in names]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.append("| pooled | | | " + " | ".join(f"{res['pooled'][n]['pr_auc']:.3f}" for n in names) + " |")
+    return "\n".join(lines)
