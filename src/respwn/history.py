@@ -9,6 +9,7 @@ checks they agree.
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ from respwn.regressions import referenced_shas
 from respwn.snapshot import FileChange, RepoSnapshot
 
 DAY = 86400
-VERSION = 2  # 2: breakage label mode
+VERSION = 3  # 2: breakage label mode; 3: richer features
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,23 @@ def _lines(c: FileChange) -> int:
     return (c.added or 0) + (c.deleted or 0)
 
 
+MIN_COCHANGE = 3
+MIN_CONFIDENCE = 0.5
+MAX_COCHANGE_FILES = 30
+
+RICH_FEATURES = {
+    "familiarity": ("author_file_commits_sum", "author_recent_commits_90d"),
+    "recent_churn": ("file_commits_30d_sum", "file_commits_90d_sum"),
+    "cochange": ("missed_cochange_partners",),
+    "tests": ("code_without_tests", "test_to_code_ratio"),
+}
+
+
+def _count_since(times: list[int], since: int) -> int:
+    """Number of sorted timestamps strictly after ``since``. Lists are kept sorted."""
+    return len(times) - bisect.bisect_right(times, since)
+
+
 class HistoryState:
     def __init__(self) -> None:
         self.file_commits: Counter[str] = Counter()
@@ -90,6 +108,10 @@ class HistoryState:
         self.author_files: set[tuple[str, str]] = set()
         self.author_subsystem: Counter[tuple[str, str]] = Counter()
         self.author_regressions: Counter[str] = Counter()
+        self.file_times: defaultdict[str, list[int]] = defaultdict(list)
+        self.author_times: defaultdict[str, list[int]] = defaultdict(list)
+        self.author_file_commits: Counter[tuple[str, str]] = Counter()
+        self.partners: defaultdict[str, Counter[str]] = defaultdict(Counter)
         self._commits: dict[str, LoggedCommit] = {}
         self._by_prefix: defaultdict[str, list[str]] = defaultdict(list)
         self._blamed: set[str] = set()
@@ -128,7 +150,26 @@ class HistoryState:
         email = c.author_email
         subs = {subsystem(p) for p in paths}
         subj = c.subject
-        return {
+        code_paths = {ch.path for ch in code}
+        known_code = [p for p in code_paths if p in self.file_commits]
+        missed: set[str] = set()
+        for p in known_code:
+            n = self.file_commits[p]
+            for q, k in self.partners[p].items():
+                if k >= MIN_COCHANGE and k / n >= MIN_CONFIDENCE and q not in code_paths:
+                    missed.add(q)
+        test_lines_f = float(test_lines)
+        code_lines = sum(_lines(ch) for ch in code)
+        rich = {
+            "author_file_commits_sum": float(sum(self.author_file_commits[(email, p)] for p in known)),
+            "author_recent_commits_90d": float(_count_since(self.author_times.get(email, []), t - 90 * DAY)),
+            "file_commits_30d_sum": float(sum(_count_since(self.file_times[p], t - 30 * DAY) for p in known)),
+            "file_commits_90d_sum": float(sum(_count_since(self.file_times[p], t - 90 * DAY) for p in known)),
+            "missed_cochange_partners": float(len(missed)),
+            "code_without_tests": float(code_lines > 0 and test_lines == 0),
+            "test_to_code_ratio": test_lines_f / (code_lines + 1),
+        }
+        return rich | {
             "lines_added": float(sum(ch.added or 0 for ch in c.changes)),
             "lines_deleted": float(sum(ch.deleted or 0 for ch in c.changes)),
             "lines_changed": float(total),
@@ -184,6 +225,15 @@ class HistoryState:
             self.file_churn[p] += _lines(ch)
             self.file_authors[p].add(email)
             self.author_files.add((email, p))
+            self.author_file_commits[(email, p)] += 1
+            bisect.insort(self.file_times[p], t)
+        bisect.insort(self.author_times[email], t)
+        cochange = [ch.path for ch in c.changes if not is_docs(ch.path) and not is_test(ch.path)]
+        if 1 < len(cochange) <= MAX_COCHANGE_FILES:
+            for a in cochange:
+                for b in cochange:
+                    if a != b:
+                        self.partners[a][b] += 1
         for s in {subsystem(ch.path) for ch in c.changes}:
             self.author_subsystem[(email, s)] += 1
         self._commits[c.sha] = LoggedCommit(c.sha, email, t, "", c.changes)

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 READ_ONLY_COMMANDS = {
-    "cat-file", "diff", "diff-tree", "for-each-ref", "log", "ls-tree",
+    "blame", "cat-file", "diff", "diff-tree", "for-each-ref", "log", "ls-tree",
     "merge-base", "remote", "rev-list", "rev-parse", "show",
 }
 

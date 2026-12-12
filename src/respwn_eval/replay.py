@@ -114,7 +114,10 @@ def _rows(store: Store, start: int, end: int):
     return out
 
 
-def rolling(store: Store, test_years: list[int], train_from: int, horizon_days: int = HORIZON_DAYS) -> dict:
+def rolling(
+    store: Store, test_years: list[int], train_from: int, horizon_days: int = HORIZON_DAYS,
+    feature_names: list[str] | None = None, kinds: tuple[str, ...] = KINDS, train_label=None,
+) -> dict:
     """Per test year Y: train on commits whose label window closed before Y began."""
     results: dict = {"years": {}, "pooled": {}, "weights": {}}
     pooled: dict[str, tuple[list[float], list[bool]]] = {}
@@ -125,13 +128,14 @@ def rolling(store: Store, test_years: list[int], train_from: int, horizon_days: 
         if not test:
             continue
         labels = [l.risky for l, _ in test]
-        names = sorted(train[0][1])
+        names = feature_names or sorted(train[0][1])
+        train_y = [train_label(l) if train_label else l.risky for l, _ in train]
         scorers = {
             "random": [BASELINES["random"](l.sha, f) for l, f in test],
             "diff_size": [f["lines_changed"] for l, f in test],
         }
-        for kind in KINDS:
-            m = RiskModel(kind, names).fit([f for _, f in train], [l.risky for l, _ in train])
+        for kind in kinds:
+            m = RiskModel(kind, names).fit([f for _, f in train], train_y)
             scorers[kind] = m.predict([f for _, f in test])
             if kind == "logistic":
                 results["weights"][year] = m.weights()
@@ -145,7 +149,7 @@ def rolling(store: Store, test_years: list[int], train_from: int, horizon_days: 
             ps, pl = pooled.setdefault(name, ([], []))
             ps.extend(scores) if name in KINDS else ps.extend(_rank01(scores))
             pl.extend(labels)
-        year_res["_train"] = {"n": len(train), "risky": sum(l.risky for l, _ in train)}
+        year_res["_train"] = {"n": len(train), "risky": sum(train_y)}
         results["years"][year] = year_res
     for name, (ps, pl) in pooled.items():
         results["pooled"][name] = summarize(ps, pl)
@@ -175,3 +179,23 @@ def render_rolling(res: dict) -> str:
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("| pooled | | | " + " | ".join(f"{res['pooled'][n]['pr_auc']:.3f}" for n in names) + " |")
     return "\n".join(lines)
+
+
+def ablation(store: Store, test_years: list[int], train_from: int, kinds: tuple[str, ...] = ("logistic",)) -> dict:
+    """Pooled metrics for the milestone 2 feature set plus each richer group, and all together."""
+    from respwn.history import RICH_FEATURES
+
+    sample = _rows(store, train_from, train_from + 400 * DAY)[0][1]
+    rich = {n for group in RICH_FEATURES.values() for n in group}
+    base = sorted(n for n in sample if n not in rich)
+    sets = {"milestone 2": base}
+    for g, names in RICH_FEATURES.items():
+        sets[f"+ {g}"] = sorted(base + list(names))
+    sets["all"] = sorted(sample)
+    out = {}
+    for label, names in sets.items():
+        res = rolling(store, test_years, train_from, feature_names=names, kinds=kinds)
+        out[label] = {k: res["pooled"][k] for k in kinds} | {
+            "per_year": {y: {k: r[k]["pr_auc"] for k in kinds} for y, r in res["years"].items()}
+        }
+    return out
