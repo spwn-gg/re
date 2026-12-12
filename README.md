@@ -20,10 +20,27 @@ respwn-eval --repo bench/django run        # random and diff-size baselines
 pytest
 ```
 
-**Labels.** A commit is risky if a later mainline commit names it as the cause of a
-regression ("Regression in <sha>", "introduced by <sha>", "caused by <sha>") within
-365 days. Commits younger than 365 days are not labelled.
+**Labels.** A commit is risky if, within 365 days, a later mainline commit blames it:
+"Regression in <sha>", or "introduced in/by <sha>" / "caused by <sha>" when the text
+just before names a failure (crash, broken, bug, error, fail). Commits younger than
+365 days are not labelled. `--mode strict|breakage|any` switches the wording rule.
 
 **Metrics.** PR-AUC (primary, since the risky rate is about 2.5%), ROC-AUC, and recall
 when reviewers look at the top 10% of commits by score. Reported overall, per year,
 and for a recent slice (from 2025-06-01) meant to sit after LLM training cutoffs.
+
+## Milestone 2: history model
+
+```sh
+respwn-eval --repo bench/django extract-history   # one mainline pass, ~25 s
+respwn-eval --repo bench/django silver            # SZZ and revert links, ~1 min
+respwn-eval --repo bench/django rolling           # logistic vs boosted, test years 2021-2025
+respwn-eval --repo bench/django train             # final model -> data/model.pkl
+respwn score --repo bench/django --model data/model.pkl HEAD
+```
+
+History features (file age, churn, authors, known regressions in the files, author
+experience, change spread) come from `respwn.history.HistoryState`, which only sees
+commits before the one being scored. The default model trains on the original labels
+plus SZZ labels (git blame on lines each bug fix changed) and is recalibrated to the
+original labels. Results: `docs/m2-history-model.md`.

@@ -60,6 +60,22 @@ def recall_at_top(scores: list[float], labels: list[bool], fraction: float = 0.1
     return sum(l for _, l in top) / positives
 
 
+def brier(probs: list[float], labels: list[bool]) -> float:
+    return sum((p - l) ** 2 for p, l in zip(probs, labels)) / len(labels)
+
+
+def calibration_error(probs: list[float], labels: list[bool], bins: int = 10) -> float:
+    """Expected calibration error over equal-count bins (how far 0.3 is from 30%)."""
+    pairs = sorted(zip(probs, labels))
+    n = len(pairs)
+    err = 0.0
+    for b in range(bins):
+        chunk = pairs[b * n // bins:(b + 1) * n // bins]
+        if chunk:
+            err += len(chunk) / n * abs(sum(p for p, _ in chunk) / len(chunk) - sum(l for _, l in chunk) / len(chunk))
+    return err
+
+
 def summarize(scores: list[float], labels: list[bool]) -> dict[str, float]:
     n = len(labels)
     pos = sum(labels)

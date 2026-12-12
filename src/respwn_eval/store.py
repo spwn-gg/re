@@ -12,6 +12,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS labels (
   sha TEXT PRIMARY KEY, commit_time INTEGER, risky INTEGER, fixes TEXT, horizon_days INTEGER
 );
+CREATE TABLE IF NOT EXISTS silver (
+  fix_sha TEXT, fix_time INTEGER, bug_sha TEXT, source TEXT, PRIMARY KEY (fix_sha, bug_sha, source)
+);
 CREATE TABLE IF NOT EXISTS features (
   sha TEXT, extractor TEXT, version INTEGER, data TEXT, PRIMARY KEY (sha, extractor, version)
 );
@@ -57,3 +60,22 @@ class Store:
 
     def commit(self) -> None:
         self.db.commit()
+
+    def save_silver(self, links, source: str) -> None:
+        self.db.execute("DELETE FROM silver WHERE source = ?", (source,))
+        self.db.executemany(
+            "INSERT OR IGNORE INTO silver VALUES (?, ?, ?, ?)",
+            [(l.fix_sha, l.fix_time, l.bug_sha, l.source) for l in links],
+        )
+        self.db.commit()
+
+    def silver_risky(self, sources: tuple[str, ...], horizon_days: int = 365) -> set[str]:
+        """Labelled commits that a silver link blames within the label horizon."""
+        if not sources:
+            return set()
+        q = (
+            "SELECT DISTINCT s.bug_sha FROM silver s JOIN labels l ON l.sha = s.bug_sha "
+            f"WHERE s.source IN ({','.join('?' * len(sources))}) "
+            "AND s.fix_time >= l.commit_time AND s.fix_time - l.commit_time <= ?"
+        )
+        return {r[0] for r in self.db.execute(q, (*sources, horizon_days * 86400))}

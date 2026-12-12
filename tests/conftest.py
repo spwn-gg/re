@@ -26,6 +26,7 @@ def make_repo(tmp_path):
         _git(repo, "init", "-q", "-b", "main")
         shas = []
         for day, name, content, msg in commits:
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text(content)
             _git(repo, "add", name)
             msg = msg.replace("{prev}", shas[-1][:10] if shas else "")
