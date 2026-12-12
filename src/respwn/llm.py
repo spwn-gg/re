@@ -204,8 +204,11 @@ def decide(state: str, model: str, retries: int = 3) -> dict:
     raise RuntimeError("unreachable")
 
 
-def assess_decision(snap: RepoSnapshot, model: str, project: str) -> LLMResult:
-    message = run_git(snap.repo, "show", "-s", "--format=%B", snap.sha).strip()
+def assess_decision(snap: RepoSnapshot, model: str, project: str, with_message: bool = True) -> LLMResult:
+    """``model`` may end in "#diff-only" to leave out the commit message (a memorization check)."""
+    model, _, variant = model.partition("#")
+    with_message = with_message and variant != "diff-only"
+    message = run_git(snap.repo, "show", "-s", "--format=%B", snap.sha).strip() if with_message else "(not shown)"
     state = f"Repository: {project}\nCommit message:\n{message}\n\nDiff:\n{build_diff(snap)}"
     data = decide(state, model)
     ans = data.get("answers", {})
