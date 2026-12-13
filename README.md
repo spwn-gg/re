@@ -1,8 +1,9 @@
-# respwn
+# re
 
-**Estimate the risk that a code change will need a later fix.**
+**re, the risk evaluator: estimate the risk that a code change will need a later fix.**
+[re.spwn.gg](https://re.spwn.gg)
 
-respwn scores a commit or pull request with the chance that, within a year, another change will
+re scores a commit or pull request with the chance that, within a year, another change will
 have to fix something it broke. It learns from your repository's own history (which past changes
 needed fixes) and can add the verdict of an LLM that reads the diff. Scores come in three buckets,
 **high** (15%+), **medium** (5%+) and **low**, plus a **fast-track** flag for changes safe to
@@ -24,7 +25,7 @@ metric; a random guess scores the share of risky changes.
 | flask (never seen in training) | `git blame` guesses | 0.033 | 0.166 | 0.239 | not run |
 | pandas (never seen in training) | `git blame` guesses | 0.116 | 0.230 | 0.336 | not run |
 
-**Fast-track.** Share of changes respwn can mark safe while letting through at most 5% of the
+**Fast-track.** Share of changes re can mark safe while letting through at most 5% of the
 risky ones: Django 49%, QEMU 35%, pandas 37%, flask about 60%. On Django the fast-tracked half has
 a risky rate of 0.37%, ten times below the 3.9% average.
 
@@ -33,21 +34,21 @@ Details: [docs/any-repo.md](docs/any-repo.md), [docs/fast-track.md](docs/fast-tr
 
 ## For teams: one line in your regression fixes
 
-respwn reads only git, so it learns from what your commit messages say. When a change fixes a
+re reads only git, so it learns from what your commit messages say. When a change fixes a
 regression, name the change that caused it, on its own line, using its sha on main:
 
 ```
 Fixes: a1b2c3d4e5f6 ("Validate required form fields")
 ```
 
-With 100+ of these in three years, respwn labels your repo from them directly instead of guessing
+With 100+ of these in three years, re labels your repo from them directly instead of guessing
 with `git blame`. Make sure your squash settings keep the PR description in the commit. Merge
 settings, a PR template and a commit hook to copy: **[docs/adopting.md](docs/adopting.md)**.
 
 ## Quick start on your repo
 
 ```sh
-pip install git+https://github.com/spwn-gg/re
+pip install git+https://github.com/spwn-gg/re   # the package and commands are named respwn
 cd path/to/your/repo        # any local checkout; respwn only runs read-only git commands
 
 respwn-eval --repo . --db .respwn/db.sqlite onboard --out .respwn/model.json

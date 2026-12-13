@@ -6,9 +6,9 @@ not in a public issue.
 
 Things we especially want to hear about:
 
-- a way for a model file, repository or commit message to make respwn run code or write outside
+- a way for a model file, repository or commit message to make re run code or write outside
   its working folder;
-- respwn sending code or data anywhere other than the configured LLM endpoint;
+- re sending code or data anywhere other than the configured LLM endpoint;
 - any path where an API key could be logged or stored.
 
 Notes for users:
