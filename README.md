@@ -45,25 +45,70 @@ With 100+ of these in three years, re labels your repo from them directly instea
 with `git blame`. Make sure your squash settings keep the PR description in the commit. Merge
 settings, a PR template and a commit hook to copy: **[docs/adopting.md](docs/adopting.md)**.
 
-## Quick start on your repo
+## Adopt re on your repo
+
+You need Python 3.11+, git, and a local checkout of your repo with its full history (not a
+shallow clone). re only runs read-only git commands on it.
+
+**1. Install.** The package and commands are named `respwn`.
 
 ```sh
-pip install git+https://github.com/spwn-gg/re   # the package and commands are named respwn
-cd path/to/your/repo        # any local checkout; respwn only runs read-only git commands
+pip install git+https://github.com/spwn-gg/re
+```
 
+**2. Add an OpenRouter key** (optional, but it makes scores clearly better). The LLM verdict
+uses the `baseten/groundhog-1` model through OpenRouter.
+
+1. Sign in at [openrouter.ai](https://openrouter.ai), add a few dollars of credit, and create a
+   key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). A credit limit on
+   the key is a good idea. In our runs a verdict cost about $0.0001 per change, roughly $0.10
+   per 1,000 changes.
+2. Put the key in your environment. Don't commit it.
+
+   ```sh
+   export OPENROUTER_API_KEY=sk-or-...     # add to your shell profile, or a CI secret
+   ```
+
+Without a key, re scores with the history model alone, and no code leaves your machine. With a
+key, each scored change's commit message and diff are sent to OpenRouter.
+
+**3. Onboard the repo** (once, then again every few months to pick up new history):
+
+```sh
+cd path/to/your/repo
+echo '/.respwn/' >> .gitignore
 respwn-eval --repo . --db .respwn/db.sqlite onboard --out .respwn/model.json
-respwn score --model .respwn/model.json <commit>           # history + LLM verdict
-respwn score --model .respwn/model.json --no-llm <commit>  # nothing leaves the machine
 ```
 
 `onboard` labels your history, then uses the bundled general model until your repo has 50
-confirmed risky changes, after which it trains a model of its own. Model files ending in `.json`
-hold only numbers, so they are safe to share and download; never load a `.pkl` model you did
+confirmed risky changes, after which it trains a model of its own. It needs no key. (Until the
+bundled general model is published, add `--general <file>` with a model built by
+`respwn-eval train-general`.) Model files
+ending in `.json` hold only numbers, so they are safe to share; never load a `.pkl` model you did
 not make yourself.
 
-The LLM verdict uses `baseten/groundhog-1` through [OpenRouter](https://openrouter.ai) and your
-own `OPENROUTER_API_KEY`. It sends the commit message and diff. Without a key, or with
-`--no-llm`, the history model alone is used.
+**4. Score changes.**
+
+```sh
+respwn score --model .respwn/model.json HEAD          # a commit: history + LLM verdict
+respwn score --model .respwn/model.json --no-llm HEAD # history only, nothing leaves the machine
+```
+
+The output gives `probability`, `bucket` (high, medium or low), `fast_track`, and whether the
+LLM was used (with the error, if the call failed).
+
+To score an open pull request with several commits, squash it into one local commit first,
+keeping the author of its last commit:
+
+```sh
+git fetch origin pull/123/head:pr-123      # GitLab: merge-requests/123/head
+git checkout --detach origin/main && git merge --squash pr-123 && git commit -q -C pr-123
+respwn score --model .respwn/model.json HEAD
+git checkout -                             # back to where you were
+```
+
+**5. Start naming culprits in regression fixes**, as described
+[above](#for-teams-one-line-in-your-regression-fixes). That is what lets re learn your repo.
 
 ## How it works
 
