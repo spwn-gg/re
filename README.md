@@ -145,6 +145,8 @@ respwn-eval --repo bench/django rolling          # rolling yearly evaluation
 pytest
 ```
 
+Comparison with DRS-OSS on Kafka, using its own ApacheJIT labels and test window: [docs/drs-oss-kafka.md](docs/drs-oss-kafka.md).
+
 Write-ups per milestone are in [docs/](docs/): baselines (`m1-baselines.md`), history model
 (`m2-history-model.md`), LLM decision models (`m3-decision-models.md`), QEMU (`oos-qemu.md`), any
 repo (`any-repo.md`), fix detection (`jev-fixes.md`) and fast-track (`fast-track.md`).
