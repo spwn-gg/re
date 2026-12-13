@@ -1,0 +1,24 @@
+== flask: 810/810 test commits with Groundhog, 22 risky (2.7%)
+  2021-25 random                                        PR 0.027 ROC 0.475 top10% 5%
+  2021-25 diff size                                     PR 0.109 ROC 0.811 top10% 41%
+  2021-25 history, general model                        PR 0.151 ROC 0.859 top10% 45%
+  2021-25 history, per-repo                             PR 0.211 ROC 0.874 top10% 55%
+  2021-25 Groundhog verdict                             PR 0.153 ROC 0.818 top10% 36%
+  2021-25 general history + Groundhog (general stack)   PR 0.169 ROC 0.860 top10% 50%
+  2021-25 per-repo history + Groundhog (general stack)  PR 0.216 ROC 0.885 top10% 59%
+  2023-25 history, per-repo                             PR 0.159 ROC 0.788  (333 commits, 8 risky)
+  2023-25 Groundhog verdict                             PR 0.059 ROC 0.736  (333 commits, 8 risky)
+  2023-25 per-repo history + Groundhog (repo stack)     PR 0.170 ROC 0.795  (333 commits, 8 risky)
+  Groundhog cost: $0.05
+== pandas: 11388/11388 test commits with Groundhog, 1067 risky (9.4%)
+  2021-25 random                                        PR 0.092 ROC 0.487 top10% 10%
+  2021-25 diff size                                     PR 0.196 ROC 0.736 top10% 24%
+  2021-25 history, general model                        PR 0.184 ROC 0.695 top10% 23%
+  2021-25 history, per-repo                             PR 0.302 ROC 0.800 top10% 36%
+  2021-25 Groundhog verdict                             PR 0.248 ROC 0.761 top10% 30%
+  2021-25 general history + Groundhog (general stack)   PR 0.266 ROC 0.777 top10% 31%
+  2021-25 per-repo history + Groundhog (general stack)  PR 0.310 ROC 0.817 top10% 36%
+  2023-25 history, per-repo                             PR 0.271 ROC 0.803  (5797 commits, 389 risky)
+  2023-25 Groundhog verdict                             PR 0.210 ROC 0.783  (5797 commits, 389 risky)
+  2023-25 per-repo history + Groundhog (repo stack)     PR 0.297 ROC 0.823  (5797 commits, 389 risky)
+  Groundhog cost: $1.02
