@@ -88,13 +88,15 @@ def _blame_fix(args: tuple[str, str, int, int]) -> list[tuple[str, str, int]]:
 
 
 def szz_links(
-    repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8, merges: str = "first-parent"
+    repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8, merges: str = "first-parent",
+    fix_shas: set[str] | None = None,
 ) -> list[SilverLink]:
+    """``fix_shas``: which commits are bug fixes (e.g. from an LLM classifier); default is the keyword rule."""
     log = run_git(repo, "log", *log_args(merges), f"--since={since}", "--format=%H%x1f%ct%x1f%s")
     fixes = []
     for line in log.splitlines():
         sha, ct, subj = line.split("\x1f", 2)
-        if is_bug_fix(subj):
+        if (sha in fix_shas) if fix_shas is not None else is_bug_fix(subj):
             fixes.append((str(repo), sha, int(ct), max_files))
     out = []
     with ProcessPoolExecutor(workers) as pool:

@@ -77,3 +77,19 @@ def test_match_mean_keeps_ranking_and_moves_scale():
     r = match_mean(Inner(), rows, 0.03)
     out = r.predict(rows)
     assert abs(sum(out) / 4 - 0.03) < 1e-4 and out == sorted(out)
+
+
+def test_fixclass_caches_answers_and_szz_uses_them(make_repo, tmp_path, monkeypatch):
+    from respwn_eval import fixclass
+    from respwn_eval.silver import szz_links
+    from respwn_eval.store import Store
+
+    repo, shas = _repo_with_bug(make_repo)
+    calls = []
+    monkeypatch.setattr(fixclass, "classify", lambda r, s, m, v="message": (calls.append(s), (0.9 if s == shas[3] else 0.1, 0.0))[1])
+    st = Store(tmp_path / "f.sqlite")
+    out = fixclass.run(repo, st, shas, "typesafe/jev-1.14", workers=2)
+    assert out["done"] == 5 and fixclass.run(repo, st, shas, "typesafe/jev-1.14")["todo"] == 0
+    fixes = {s for s, p in fixclass.cached(st, "typesafe/jev-1.14").items() if p >= 0.5}
+    links = szz_links(repo, since="2000-01-01", fix_shas=fixes, workers=1)
+    assert {(l.fix_sha, l.bug_sha) for l in links} == {(shas[3], shas[1])}

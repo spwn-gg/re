@@ -179,11 +179,11 @@ def decision_questions() -> dict:
     return q
 
 
-def decide(state: str, model: str, retries: int = 3) -> dict:
+def decide(state: str, model: str, retries: int = 3, questions: dict | None = None) -> dict:
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise RuntimeError("set OPENROUTER_API_KEY")
-    body = {"model": model, "state": state, "questions": decision_questions()}
+    body = {"model": model, "state": state, "questions": questions or decision_questions()}
     req = urllib.request.Request(
         DECISIONS_ENDPOINT, data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "X-Title": "respwn-eval"},
