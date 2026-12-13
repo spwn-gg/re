@@ -1,11 +1,11 @@
-# Adopting respwn: how to write commits and PRs it can learn from
+# Adopting re: how to write commits and PRs it can learn from
 
-respwn learns what a risky change looks like from your own history: a change is **risky** if,
+re learns what a risky change looks like from your own history: a change is **risky** if,
 within a year, a later change has to fix something it broke. It reads only git (commit messages,
 diffs, authors, dates). It never reads your issue tracker, PR comments or CI. So whatever your team
-wants respwn to know has to end up **in the commit message on your main branch**.
+wants re to know has to end up **in the commit message on your main branch**.
 
-You can start using respwn on any repo today. These conventions make its scores sharper over time.
+You can start using re on any repo today. These conventions make its scores sharper over time.
 
 ## The one habit that matters most: name the culprit when you fix a regression
 
@@ -19,7 +19,7 @@ The validation added in a1b2c3d4e5f6 assumed at least one field.
 Fixes: a1b2c3d4e5f6 ("Validate required form fields")
 ```
 
-respwn accepts any of these (case does not matter):
+re accepts any of these (case does not matter):
 
 | wording | example |
 |---|---|
@@ -38,7 +38,7 @@ Rules for the sha:
 
 Why this matters: each named culprit is a confirmed label. A repo with **100 or more** such
 references in the last three years is labelled from them directly ("explicit" mode), which is how
-the best results in this project were reached (Django, QEMU). Below that, respwn falls back to
+the best results in this project were reached (Django, QEMU). Below that, re falls back to
 guessing culprits with `git blame` on the lines each bug fix changed (SZZ), which is noisier.
 
 `Fixes #123` and other issue references do **not** count: they name tickets, not commits, and many
@@ -63,12 +63,12 @@ A PR template that reminds authors is in [the section below](#a-pr-template-to-c
 
 1. **Write a real description.** The LLM part of the score reads the commit message and the diff.
    "Update stuff" gives it nothing; a sentence on what changed and why helps it judge risk.
-2. **Say "fix" when it is a bug fix, and keep fixes focused.** When no culprit is named, respwn
+2. **Say "fix" when it is a bug fix, and keep fixes focused.** When no culprit is named, re
    treats a commit as a bug fix if its subject uses a word like fix, bug, crash, regression, leak,
    race, broken, correct or prevent, and then blames the code lines the fix changed. Docs, typo,
    test, lint and CI fixes are ignored, and fixes touching more than 20 files are skipped. A fix
    bundled with a refactor blames innocent commits, so land them separately.
-3. **One logical change per commit on main.** respwn scores each mainline commit (squash and
+3. **One logical change per commit on main.** re scores each mainline commit (squash and
    rebase repos) or each non-merge patch (merge-based repos). Smaller, single-purpose changes get
    more precise scores.
 4. **Revert with `git revert`** and keep its "This reverts commit <sha>." line. Reverts are not used
@@ -88,7 +88,7 @@ respwn score --model .respwn/model.json <commit>
 - `onboard` detects your history style (squash vs merge-based) and your label source (explicit
   culprit references vs `git blame` guessing).
 - Commits younger than 365 days are not labelled, because their bugs may not have been found yet.
-  A repo needs a few years of history for respwn to learn from it.
+  A repo needs a few years of history for re to learn from it.
 - Until your repo has **50 risky labels**, it is scored with the general model (trained on Django
   and QEMU). After that it gets its own history model, put on the same scale, so **high** (15%+),
   **medium** (5%+) and **low** mean the same thing on every repo.

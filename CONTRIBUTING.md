@@ -1,6 +1,6 @@
-# Contributing to respwn
+# Contributing to re
 
-Thanks for helping. respwn is an early research project, so issues describing how it did on
+Thanks for helping. re is an early research project, so issues describing how it did on
 your repo (good or bad) are as useful as code.
 
 ## Development setup
@@ -20,7 +20,7 @@ Tests build tiny git repos in temporary folders; they need `git` on your path an
 - **Measure before changing the default.** Changes to features, labels or models should report
   out-of-time PR-AUC against confirmed regressions (see `docs/`) before and after.
 - **Benchmarks are read-only.** Benchmark projects (Django, QEMU, flask, pandas) are only ever
-  read from local clones. Never open issues, PRs or comments on those projects about respwn
+  read from local clones. Never open issues, PRs or comments on those projects about re
   results, and keep the isolation checks in `respwn_eval/safety.py` intact.
 - **No secrets or pickles in the repo.** API keys come from the environment only. Shipped models
   are JSON (`respwn/modelfile.py`).
