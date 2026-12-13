@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      # actions/checkout can't fetch SHA-256 repositories yet, so clone with plain git.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="Authorization: basic $auth" clone -q --no-checkout \
+            "https://github.com/${{ github.repository }}" .
+          git -c http.extraheader="Authorization: basic $auth" fetch -q origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e '.[dev]'
+      - run: git config --global user.email ci@example.com && git config --global user.name ci
+      - run: pytest -q

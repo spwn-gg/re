@@ -9,7 +9,6 @@ the history probability is returned and the result says so.
 from __future__ import annotations
 
 import math
-import pickle
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,8 +86,13 @@ class HybridModel:
         return Score(p, bucket(p), h, True, llm_verdict=llm_answer.risk, fast_track=cut is not None and p < cut)
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_bytes(pickle.dumps(self))
+        """``.json`` writes safe JSON weights (respwn.modelfile); any other suffix writes a pickle."""
+        from respwn.modelfile import save_model
+
+        save_model(self, path)
 
     @staticmethod
     def load(path: str | Path) -> "HybridModel":
-        return pickle.loads(Path(path).read_bytes())
+        from respwn.modelfile import load_model
+
+        return load_model(path)

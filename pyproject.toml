@@ -2,7 +2,17 @@
 name = "respwn"
 version = "0.1.0"
 description = "Estimate the risk that a code change will need a later fix."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+keywords = ["code review", "risk", "regression", "git", "defect prediction"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
   "numpy>=1.26",
   "scikit-learn>=1.5",
@@ -11,6 +21,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/spwn-gg/re"
+Issues = "https://github.com/spwn-gg/re/issues"
 
 [project.scripts]
 respwn = "respwn.cli:main"

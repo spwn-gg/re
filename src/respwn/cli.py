@@ -13,7 +13,7 @@ def main(argv: list[str] | None = None) -> int:
     score = sub.add_parser("score", help="score one commit: history model plus the LLM verdict")
     score.add_argument("rev")
     score.add_argument("--repo", default=".")
-    score.add_argument("--model", help="trained model file (respwn-eval train-hybrid or train)")
+    score.add_argument("--model", help="model file: .json weights (safe to download) or a .pkl you trained yourself")
     score.add_argument("--project", default=None, help="project name shown to the LLM (default: repo folder name)")
     score.add_argument("--no-llm", action="store_true", help="history only; no code leaves the machine")
     args = parser.parse_args(argv)
@@ -29,10 +29,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(out, indent=2))
         return 0
 
-    import pickle
     from pathlib import Path
 
-    model = pickle.loads(Path(args.model).read_bytes())
+    from respwn.modelfile import load_model
+
+    model = load_model(args.model)
     from respwn.hybrid import HybridModel
 
     if not isinstance(model, HybridModel):  # plain history RiskModel
