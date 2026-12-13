@@ -67,3 +67,19 @@ def test_richer_features(make_repo):
     assert f["file_commits_30d_sum"] == 3
     g = state.features(commit("m", 10, "django/a.py", "django/b.py", "tests/t.py"))
     assert g["missed_cochange_partners"] == 0 and g["code_without_tests"] == 0
+
+
+def test_project_neutral_paths_and_fix_words():
+    from respwn.history import is_docs, is_fix_subject, is_test
+
+    for p in ("tests/x.py", "pkg/tests/y.py", "test/qtest/foo.c", "src/foo_test.go", "web/a.spec.ts",
+              "src/test/java/FooTest.java", "spec/models/user_spec.rb", "test_utils.py"):
+        assert is_test(p), p
+    for p in ("src/main.c", "django/db/models/query.py", "lib/contest.rb", "attestation.go"):
+        assert not is_test(p), p
+    for p in ("docs/index.rst", "Documentation/foo.txt", "README.md"):
+        assert is_docs(p), p
+    assert is_fix_subject("Fixed #123 -- Fixed crash in X")
+    assert is_fix_subject("hw/arm: fix race in timer")
+    assert not is_fix_subject("Added support for Y")
+    assert not is_fix_subject("prefix handling in parser")

@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="respwn-eval")
     p.add_argument("--repo", default="bench/django", help="local benchmark clone")
     p.add_argument("--db", default="data/django.sqlite")
+    p.add_argument("--merges", choices=("first-parent", "no-merges"), default="first-parent",
+                   help="which commits are changes: mainline (Django) or every non-merge patch (QEMU)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("clone", help="clone Django locally with pushing disabled")
     lab = sub.add_parser("labels", help="build gold labels from regression-fix commits")
@@ -47,6 +49,16 @@ def main(argv: list[str] | None = None) -> int:
     tr.add_argument("--kind", choices=("logistic", "boosted"), default="logistic")
     tr.add_argument("--out", default="data/model.pkl")
     tr.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
+    th = sub.add_parser("train-hybrid", help="history model + stacked LLM verdict (needs cached LLM results)")
+    th.add_argument("--llm-model", default="baseten/groundhog-1")
+    th.add_argument("--out", default="data/hybrid.pkl")
+    tg = sub.add_parser("train-general", help="general model for any repo: history + Groundhog stack, pooled over repos")
+    tg.add_argument("--dbs", default="data/django.sqlite,data/qemu.sqlite")
+    tg.add_argument("--train-from", default="2015-01-01,2018-01-01", help="per db: first year with reliable labels")
+    tg.add_argument("--out", default="data/general.pkl")
+    ob = sub.add_parser("onboard", help="set up scoring for any repo (general model, or per-repo once it has labels)")
+    ob.add_argument("--general", default="data/general.pkl")
+    ob.add_argument("--out", required=True)
     for name in ("extract", "run"):
         sp = sub.add_parser(name)
         sp.add_argument("--start", default="2015-01-01")
@@ -62,11 +74,16 @@ def main(argv: list[str] | None = None) -> int:
         prepare_clone(DJANGO_URL, repo)
         print(f"cloned to {repo} with push disabled")
         return 0
+    if args.cmd == "train-general":
+        from respwn_eval.general import train_general
+
+        print(train_general(args.dbs.split(","), args.train_from.split(","), args.out))
+        return 0
     check_clone(repo)
     store = Store(args.db)
 
     if args.cmd == "labels":
-        labels = build_labels(repo, args.horizon_days, mode=args.mode)
+        labels = build_labels(repo, args.horizon_days, mode=args.mode, merges=args.merges)
         store.save_labels(labels, args.horizon_days)
         risky = sum(l.risky for l in labels)
         print(f"{len(labels)} labelled commits, {risky} risky ({risky / len(labels):.2%}), horizon {args.horizon_days}d")
@@ -77,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"extracted features for {n} new commits")
     elif args.cmd == "extract-history":
-        print(f"extracted history features for {replay.extract_history(repo, store)} new commits")
+        print(f"extracted history features for {replay.extract_history(repo, store, merges=args.merges)} new commits")
     elif args.cmd == "rolling":
         res = replay.rolling(
             store, [int(y) for y in args.years.split(",")], replay.ts(args.train_from),
@@ -105,6 +122,39 @@ def main(argv: list[str] | None = None) -> int:
             [f for _, f in rows], y, calibrate_to=gold if y != gold else None
         ).save(args.out)
         print(f"trained {args.kind} on {len(rows)} commits -> {args.out}")
+    elif args.cmd == "train-hybrid":
+        from respwn.history import model_features
+        from respwn.hybrid import HybridModel
+        from respwn.model import RiskModel
+        from respwn_eval import llm_pilot
+
+        llm_pilot.init(store)
+        rows = replay._rows(store, 0, 2**40)
+        label = _train_label(store, DEFAULT_TRAIN_LABELS)
+        y = [label(l) for l, _ in rows]
+        hist = RiskModel("logistic", model_features(rows[0][1])).fit(
+            [f for _, f in rows], y, calibrate_to=[l.risky for l, _ in rows]
+        )
+        oot = dict(store.db.execute("SELECT sha, score FROM history_scores"))
+        if not oot:
+            llm_pilot.save_history_scores(store, label)
+            oot = dict(store.db.execute("SELECT sha, score FROM history_scores"))
+        stack = [(l, oot[l.sha], llm_pilot.cached(store, l.sha, args.llm_model)) for l, _ in rows if l.sha in oot]
+        stack = [(l, h, d) for l, h, d in stack if d]
+        model = HybridModel(hist, args.llm_model).fit_stack(
+            [h for _, h, _ in stack], [d["signals"]["risk_score"] for _, _, d in stack],
+            [d["p"] for _, _, d in stack], [l.risky for l, _, _ in stack],
+        )
+        model.save(args.out)
+        print(f"history model on {len(rows)} commits, stack on {len(stack)} commits with {args.llm_model} -> {args.out}")
+    elif args.cmd == "train-general":
+        from respwn_eval.general import train_general
+
+        print(train_general(args.dbs.split(","), args.train_from.split(","), args.out))
+    elif args.cmd == "onboard":
+        from respwn_eval.onboard import onboard
+
+        print(json.dumps(onboard(repo, args.general, args.out, args.db), indent=2))
     elif args.cmd == "run":
         report = replay.evaluate(store, replay.ts(args.start), replay.ts(args.end), replay.ts(args.recent_from))
         print(json.dumps(report, indent=2) if args.json else replay.render_markdown(report))

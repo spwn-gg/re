@@ -25,6 +25,7 @@ def run_git(repo: str | Path, *args: str) -> str:
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
+        errors="replace",
         env={"GIT_TERMINAL_PROMPT": "0", "PATH": _path(), "HOME": _home()},
     )
     if proc.returncode != 0:

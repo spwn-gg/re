@@ -44,3 +44,31 @@ experience, change spread) come from `respwn.history.HistoryState`, which only s
 commits before the one being scored. The default model trains on the original labels
 plus SZZ labels (git blame on lines each bug fix changed) and is recalibrated to the
 original labels. Results: `docs/m2-history-model.md`.
+
+## Milestone 3: LLM verdict (default score)
+
+The default score stacks the history model with the verdict of a decision model
+(`baseten/groundhog-1` through OpenRouter's Decisions API) and is calibrated to
+confirmed regressions. It is cut into **high** (15%+), **medium** (5%+) and **low**.
+If the LLM call fails or `--no-llm` is set, the history probability is used and no
+code leaves the machine.
+
+```sh
+export OPENROUTER_API_KEY=...                       # never committed or stored
+respwn-eval --repo bench/django train-hybrid         # needs cached LLM results for test commits
+respwn score --repo bench/django --model data/hybrid.pkl --project django/django HEAD
+```
+
+Results, including Jev 1.14 for comparison: `docs/m3-decision-models.md`.
+
+## Any repo
+
+```sh
+respwn-eval --repo path/to/repo --db data/x.sqlite onboard --out data/x.pkl
+respwn score --repo path/to/repo --model data/x.pkl HEAD
+```
+
+`onboard` detects the repo's history style (squash vs merge-based) and label source
+(explicit "Regression in / Fixes: <sha>" vs SZZ), builds labels and features, and uses the
+general model (`train-general`, pooled over Django and QEMU) until the repo has 50+ risky
+labels, then a per-repo history model. Details and results: `docs/any-repo.md`.

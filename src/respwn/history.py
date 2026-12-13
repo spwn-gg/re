@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,7 @@ from respwn.regressions import referenced_shas
 from respwn.snapshot import FileChange, RepoSnapshot
 
 DAY = 86400
-VERSION = 3  # 2: breakage label mode; 3: richer features
+VERSION = 4  # 2: breakage label mode; 3: richer features; 4: project-neutral features
 
 
 @dataclass(frozen=True)
@@ -37,10 +38,26 @@ class LoggedCommit:
         return self.message.split("\n", 1)[0]
 
 
-def stream_log(repo: str | Path, tip: str) -> Iterator[LoggedCommit]:
-    """First-parent commits reachable from ``tip``, oldest first, with numstat."""
+HISTORY_MODES = ("first-parent", "no-merges")
+
+
+def log_args(merges: str, diffs: bool = False) -> list[str]:
+    """Which commits count as changes. Django-style repos squash or rebase onto mainline
+    (first-parent). Merge-based repos such as QEMU land patches through merge commits;
+    there each non-merge patch is a change, in topological order (parents first)."""
+    if merges == "first-parent":
+        # --diff-merges makes git print a patch for each merge commit, so only callers
+        # that read diffs (numstat) ask for it; plain listings would get patch lines.
+        return ["--first-parent", "--diff-merges=first-parent"] if diffs else ["--first-parent"]
+    if merges == "no-merges":
+        return ["--no-merges", "--topo-order"]
+    raise ValueError(f"unknown history mode {merges!r}")
+
+
+def stream_log(repo: str | Path, tip: str, merges: str = "first-parent") -> Iterator[LoggedCommit]:
+    """Changes reachable from ``tip``, oldest first, with numstat."""
     out = run_git(
-        repo, "log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--no-renames",
+        repo, "log", *log_args(merges, diffs=True), "--reverse", "--no-renames",
         "--numstat", "--format=%x1e%H%x1f%ae%x1f%ct%x1f%B%x1f", tip,
     )
     for rec in out.split("\x1e"):
@@ -66,12 +83,30 @@ def subsystem(path: str) -> str:
     return "/".join(parts[:2]) if len(parts) > 2 else parts[0]
 
 
+TEST_DIRS = {"test", "tests", "testing", "testsuite", "spec", "specs", "__tests__", "e2e", "qtest"}
+TEST_FILE = re.compile(
+    r"(^test_.*|.*_test\.[a-z]+|.*\.(test|spec)\.[a-z]+|.*Tests?\.(java|kt|cs|swift|scala)|.*_spec\.rb)$"
+)
+DOC_DIRS = {"doc", "docs", "documentation"}
+DOC_EXT = (".txt", ".rst", ".md", ".adoc", ".texi", ".1", ".5", ".8")
+
+
 def is_test(path: str) -> bool:
-    return path.startswith("tests/") or "/tests/" in path or path.split("/")[-1].startswith("test_")
+    parts = path.split("/")
+    return any(p.lower() in TEST_DIRS for p in parts[:-1]) or bool(TEST_FILE.match(parts[-1]))
 
 
 def is_docs(path: str) -> bool:
-    return path.startswith("docs/") or path.endswith((".txt", ".rst", ".md"))
+    parts = path.split("/")
+    return any(p.lower() in DOC_DIRS for p in parts[:-1]) or path.lower().endswith(DOC_EXT)
+
+
+FIX_WORDS = re.compile(r"\b(fix(es|ed)?|bug|crash(es)?|regression|correct(s|ed)?|prevent(s|ed)?|broken|leak|race)\b", re.I)
+
+
+def is_fix_subject(subject: str) -> bool:
+    """Language- and project-neutral: the subject describes repairing something."""
+    return bool(FIX_WORDS.search(subject))
 
 
 def _lines(c: FileChange) -> int:
@@ -190,8 +225,7 @@ class HistoryState:
             "test_share": test_lines / total if total else 0.0,
             "touches_tests": float(test_lines > 0),
             "docs_only": float(bool(paths) and all(is_docs(p) for p in paths)),
-            "is_fix": float(subj.startswith("Fixed #") or subj.startswith("Fixed CVE")),
-            "is_refs": float(subj.startswith("Refs #")),
+            "is_fix": float(is_fix_subject(subj)),
             "is_regression_fix": float(bool(referenced_shas(c.message))),
             "prior_commits_sum": float(sum(self.file_commits[p] for p in known)),
             "prior_commits_max": float(max((self.file_commits[p] for p in known), default=0)),

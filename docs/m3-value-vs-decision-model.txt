@@ -1,0 +1,18 @@
+commits 2809, risky 110 (3.9%)
+history                  PR-AUC 0.213  ROC 0.825  top10% recall 43.6%
+Groundhog verdict        PR-AUC 0.233  ROC 0.841  top10% recall 49.1%
+Groundhog, calibrated    PR-AUC 0.220  ROC 0.842  top10% recall 49.1%
+history + Groundhog      PR-AUC 0.259  ROC 0.851  top10% recall 50.0%
+calibration error: Groundhog raw p 0.183, Groundhog calibrated 0.006, hybrid 0.010
+Groundhog raw p mean 0.222 vs actual rate 0.039
+hybrid - Groundhog PR-AUC: mean +0.026, 95% CI [+0.003, +0.050], P(>0) 99%
+hybrid - Groundhog top10% recall: mean +0.013, 95% CI [-0.027, +0.057], P(>0) 65%
+review top 5% (140 commits): Groundhog catches 35/110 risky (32%), precision 25.0%
+review top 5% (140 commits): hybrid    catches 36/110 risky (33%), precision 25.7%
+review top 10% (281 commits): Groundhog catches 54/110 risky (49%), precision 19.2%
+review top 10% (281 commits): hybrid    catches 55/110 risky (50%), precision 19.6%
+review top 20% (562 commits): Groundhog catches 74/110 risky (67%), precision 13.2%
+review top 20% (562 commits): hybrid    catches 75/110 risky (68%), precision 13.3%
+Groundhog own verdict high: 0.1% of commits, 0/110 risky, rate 0.0% | medium: 11.9% of commits, 62/110 risky, rate 18.6% | low: 88.0% of commits, 48/110 risky, rate 1.9%
+hybrid 15%/5% high: 6.5% of commits, 43/110 risky, rate 23.6% | medium: 16.6% of commits, 41/110 risky, rate 8.8% | low: 76.9% of commits, 26/110 risky, rate 1.2%
+Groundhog calibrated 15%/5% high: 5.5% of commits, 40/110 risky, rate 26.0% | medium: 13.2% of commits, 31/110 risky, rate 8.4% | low: 81.3% of commits, 39/110 risky, rate 1.7%
