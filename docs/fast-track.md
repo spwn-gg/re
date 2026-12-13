@@ -37,3 +37,26 @@ gives 5% misses differs between repos.
 Mark kept the keyword rule as the default (`--fixes keyword`; Jev opt-in with `--fixes jev`). The rule
 now ignores issue-closing references ("Fixed #123", which Django puts on most commits) and docs/test/lint
 fixes. Django default history model: 0.179 PR-AUC (was 0.143 after PR 3, 0.186 in milestone 2).
+
+## The fast-track flag (Mark's decisions, 2026-12-13)
+
+`respwn score` now prints `"fast_track": true|false`. The promise is that at most 5% of risky changes
+get fast-tracked. To keep it when a repo drifts, each cut-off aims for 2.5% on past data.
+
+Hold-out check (`scripts/fast_track_holdout.py`, cut set on years up to 2023 and applied to 2024-25):
+
+| repo / score | aimed at 5%: fast-tracked, risky slipped in | aimed at 2.5%: fast-tracked, slipped in |
+|---|---|---|
+| Django, history | 42%, 2.9% | 39%, 2.9% |
+| Django, history + Groundhog | 50%, 4.3% | 35%, 1.4% |
+| QEMU, history | 28%, 6.9% | 21%, 5.0% |
+| QEMU, history + Groundhog | 26%, 2.8% | 19%, 2.4% |
+| pandas, per-repo history | 37%, 10.6% | 31%, 3.5% |
+
+Flask has only 4 risky changes in 2024-25 (its labels are too recent to judge).
+
+Cut-offs are stored on the model: `cut_history` (no LLM) and `cut_combined` (with Groundhog).
+- `train-hybrid` and `train-general` set them from out-of-time scores (stack: year Y trained on years <= Y-2).
+- `onboard` sets `cut_history` for a per-repo model from that model's scores over the repo's labelled
+  history. The combined cut-off comes from the general model. A repo still in general mode uses the
+  general cut-offs.

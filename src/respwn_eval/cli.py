@@ -156,8 +156,20 @@ def main(argv: list[str] | None = None) -> int:
             [h for _, h, _ in stack], [d["signals"]["risk_score"] for _, _, d in stack],
             [d["p"] for _, _, d in stack], [l.risky for l, _, _ in stack],
         )
+        from respwn.hybrid import fast_track_cut
+        from respwn_eval.fasttrack import rolling_combined_scores
+
+        labelled = [l for l, _ in rows if l.sha in oot]
+        model.cut_history = fast_track_cut([oot[l.sha] for l in labelled], [l.risky for l in labelled])
+        n_safe = sum(not l.risky for l in labelled)
+        s_safe = max(1, sum(not l.risky for l, _, _ in stack))
+        comb = rolling_combined_scores([(l, h, d, 1.0 if l.risky else n_safe / s_safe) for l, h, d in stack],
+                                       years=sorted({replay.year_of(l.commit_time) for l, _, _ in stack}))
+        cl = [l for l, _, _ in stack if l.sha in comb]
+        model.cut_combined = fast_track_cut([comb[l.sha] for l in cl], [l.risky for l in cl])
         model.save(args.out)
         print(f"history model on {len(rows)} commits, stack on {len(stack)} commits with {args.llm_model} -> {args.out}")
+        print(f"fast-track cut-offs: history {model.cut_history:.4f}, combined {model.cut_combined:.4f}")
     elif args.cmd == "train-general":
         from respwn_eval.general import train_general
 

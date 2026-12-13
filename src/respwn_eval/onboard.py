@@ -78,6 +78,13 @@ def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db
             repo_model = match_mean(repo_model, feats, float(np.mean(general.history.predict(feats))))
         model.history = repo_model
         mode = "per-repo"
+        # Fast-track cut-off for history-only scores, set on the shipped model's own scores over the
+        # repo's labelled history (a logistic model on ~20 features barely overfits; rolling models are
+        # different models and, after the SZZ rescaling, sit on a different scale). On pandas this gave
+        # 35% fast-tracked and 4.6% of 2023+ risky commits slipping in.
+        from respwn.hybrid import fast_track_cut
+
+        model.cut_history = fast_track_cut(repo_model.predict(feats), [l.risky for l, _ in rows])
     model.profile = prof
     model.mode = mode
     model.save(out_path)

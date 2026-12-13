@@ -18,6 +18,20 @@ from respwn.model import RiskModel
 DEFAULT_LLM = "baseten/groundhog-1"
 # Bucket cuts on the calibrated probability (Mark's decision, 2026-12-12): 15%+ high, 5%+ medium.
 BUCKET_CUTS = {"high": 0.15, "medium": 0.05}
+# Fast-track (Mark's decision, 2026-12-13): changes scoring below a per-repo cut-off are marked safe to
+# fast-track; the cut-off is set on out-of-time scores so at most 5% of risky changes fall below it.
+FAST_TRACK_MISS = 0.05
+# The cut is aimed at half that on past data: repos drift, and on 2024-25 hold-out years a cut aimed at
+# 5% let 7-11% slip through on QEMU and pandas, while one aimed at 2.5% stayed at or below 5% everywhere.
+FAST_TRACK_TARGET = 0.025
+
+
+def fast_track_cut(scores, labels, miss: float = FAST_TRACK_TARGET) -> float:
+    """Score cut-off t: changes scoring strictly below t hold at most ``miss`` of the risky ones."""
+    risky = sorted(float(s) for s, y in zip(scores, labels) if y)
+    if not risky:
+        raise ValueError("no risky changes to set a fast-track cut-off")
+    return risky[int(miss * len(risky))]
 
 
 def _logit(p: float) -> float:
@@ -41,6 +55,7 @@ class Score:
     llm_used: bool
     llm_verdict: str | None = None
     llm_error: str | None = None
+    fast_track: bool = False
 
 
 class HybridModel:
@@ -48,6 +63,8 @@ class HybridModel:
         self.history = history
         self.llm_model = llm_model
         self._stack = None
+        self.cut_history: float | None = None  # fast-track cut-off when only the history model is used
+        self.cut_combined: float | None = None  # ... and when the LLM verdict is stacked in
 
     def fit_stack(self, history_ps: list[float], verdicts: list[float], needs_fix_ps: list[float], labels: list[bool]):
         """Fit on out-of-time history probabilities and cached LLM answers."""
@@ -63,9 +80,11 @@ class HybridModel:
     def score(self, features: dict[str, float], llm_answer=None, llm_error: str | None = None) -> Score:
         h = self.history.predict([features])[0]
         if llm_answer is None:
-            return Score(h, bucket(h), h, False, llm_error=llm_error)
+            cut = getattr(self, "cut_history", None)
+            return Score(h, bucket(h), h, False, llm_error=llm_error, fast_track=cut is not None and h < cut)
         p = self.combine(h, llm_answer.signals["risk_score"], llm_answer.p_regression)
-        return Score(p, bucket(p), h, True, llm_verdict=llm_answer.risk)
+        cut = getattr(self, "cut_combined", None)
+        return Score(p, bucket(p), h, True, llm_verdict=llm_answer.risk, fast_track=cut is not None and p < cut)
 
     def save(self, path: str | Path) -> None:
         Path(path).write_bytes(pickle.dumps(self))
