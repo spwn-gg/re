@@ -56,21 +56,23 @@ shallow clone). re only runs read-only git commands on it.
 pip install git+https://github.com/spwn-gg/re
 ```
 
-**2. Add an OpenRouter key** (optional, but it makes scores clearly better). The LLM verdict
-uses the `baseten/groundhog-1` model through OpenRouter.
+**2. Add your OpenRouter key** (optional; it adds the LLM verdict, which makes scores clearly
+better). re reads it from the `OPENROUTER_API_KEY` environment variable and nowhere else, and
+never stores it.
 
-1. Sign in at [openrouter.ai](https://openrouter.ai), add a few dollars of credit, and create a
-   key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). A credit limit on
-   the key is a good idea. In our runs a verdict cost about $0.0001 per change, roughly $0.10
-   per 1,000 changes.
-2. Put the key in your environment. Don't commit it.
+```sh
+export OPENROUTER_API_KEY=sk-or-...   # put this in your shell profile (~/.zshrc, ~/.bashrc)
+```
 
-   ```sh
-   export OPENROUTER_API_KEY=sk-or-...     # add to your shell profile, or a CI secret
-   ```
+In CI, store it as a secret and pass it to the job, for example in GitHub Actions:
 
-Without a key, re scores with the history model alone, and no code leaves your machine. With a
-key, each scored change's commit message and diff are sent to OpenRouter.
+```yaml
+env:
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+```
+
+Without the variable, re scores with the history model alone and no code leaves your machine.
+With it, each scored change's commit message and diff are sent to OpenRouter.
 
 **3. Onboard the repo** (once, then again every few months to pick up new history):
 
