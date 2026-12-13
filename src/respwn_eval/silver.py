@@ -34,8 +34,18 @@ class SilverLink:
     source: str  # "revert" | "szz"
 
 
+# Which commits count as bug fixes for SZZ (Mark's decision 2026-12-13: a keyword rule, no LLM).
+# Issue-closing references ("Fixed #123", "Fixes gh-45") mark every kind of ticket, features too
+# (Django uses "Fixed #N --" on most commits), so they are ignored; so are docs/test/lint-only fixes.
+# Django, SZZ-only training tested on confirmed regressions: 0.163 PR-AUC vs 0.138 for plain keywords.
+TICKET_REF = re.compile(r"\b(fix(e[sd])?|close[sd]?|resolve[sd]?|refs?)\s*(#|gh-?|issue\s*#?)\d+[,:]?", re.I)
+NOT_CODE = re.compile(
+    r"\b(docs?|documentation|typos?|spelling|grammar|comments?|docstrings?|readme|changelog|lint|flake8|pep8|"
+    r"isort|black|style|formatting|whitespace|warnings?|tests?|ci|build)\b", re.I)
+
+
 def is_bug_fix(subject: str) -> bool:
-    return is_fix_subject(subject)
+    return is_fix_subject(TICKET_REF.sub("", subject)) and not NOT_CODE.search(subject)
 
 
 def revert_links(repo: str | Path, merges: str = "first-parent") -> list[SilverLink]:
@@ -88,13 +98,15 @@ def _blame_fix(args: tuple[str, str, int, int]) -> list[tuple[str, str, int]]:
 
 
 def szz_links(
-    repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8, merges: str = "first-parent"
+    repo: str | Path, since: str = "2014-01-01", max_files: int = 20, workers: int = 8, merges: str = "first-parent",
+    fix_shas: set[str] | None = None,
 ) -> list[SilverLink]:
+    """``fix_shas``: which commits are bug fixes (e.g. from an LLM classifier); default is the keyword rule."""
     log = run_git(repo, "log", *log_args(merges), f"--since={since}", "--format=%H%x1f%ct%x1f%s")
     fixes = []
     for line in log.splitlines():
         sha, ct, subj = line.split("\x1f", 2)
-        if is_bug_fix(subj):
+        if (sha in fix_shas) if fix_shas is not None else is_bug_fix(subj):
             fixes.append((str(repo), sha, int(ct), max_files))
     out = []
     with ProcessPoolExecutor(workers) as pool:

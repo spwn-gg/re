@@ -72,3 +72,9 @@ respwn score --repo path/to/repo --model data/x.pkl HEAD
 (explicit "Regression in / Fixes: <sha>" vs SZZ), builds labels and features, and uses the
 general model (`train-general`, pooled over Django and QEMU) until the repo has 50+ risky
 labels, then a per-repo history model. Details and results: `docs/any-repo.md`.
+
+## Fast-track
+
+`respwn score` also says whether a change is safe to fast-track: its score is below a per-repo cut-off
+set so that at most 5% of risky changes are fast-tracked (aimed at 2.5% on past data to allow for drift).
+Results: `docs/fast-track.md`.

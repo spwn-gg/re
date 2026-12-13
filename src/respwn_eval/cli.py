@@ -44,7 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     roll.add_argument("--train-from", default="2015-01-01")
     roll.add_argument("--json", action="store_true")
     roll.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
-    sub.add_parser("silver", help="build silver links (SZZ blame tracing and reverts), ~1 minute")
+    sv = sub.add_parser("silver", help="build silver links (SZZ blame tracing and reverts), ~1 minute")
+    sv.add_argument("--fixes", choices=("keyword", "jev"), default="keyword",
+                    help="which commits are bug fixes for SZZ (jev sends commit messages to OpenRouter)")
     tr = sub.add_parser("train", help="train a model on every commit whose label window has closed")
     tr.add_argument("--kind", choices=("logistic", "boosted"), default="logistic")
     tr.add_argument("--out", default="data/model.pkl")
@@ -59,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     ob = sub.add_parser("onboard", help="set up scoring for any repo (general model, or per-repo once it has labels)")
     ob.add_argument("--general", default="data/general.pkl")
     ob.add_argument("--out", required=True)
+    ob.add_argument("--fixes", choices=("keyword", "jev"), default="keyword",
+                    help="how to find bug fixes in repos without culprit references (jev sends commit messages to OpenRouter)")
     for name in ("extract", "run"):
         sp = sub.add_parser(name)
         sp.add_argument("--start", default="2015-01-01")
@@ -104,7 +108,14 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "silver":
         from respwn_eval.silver import revert_links, szz_links
 
-        szz, rev = szz_links(repo), revert_links(repo)
+        fix_shas = None
+        if args.fixes == "jev":
+            from respwn_eval import fixclass
+            from respwn_eval.labels import mainline
+
+            commits = [s for s, t in mainline(repo, merges=args.merges) if t >= replay.ts("2014-01-01")]
+            fix_shas = fixclass.jev_fixes(repo, store, commits)
+        szz, rev = szz_links(repo, merges=args.merges, fix_shas=fix_shas), revert_links(repo, merges=args.merges)
         store.save_silver(szz, "szz")
         store.save_silver(rev, "revert")
         print(f"{len(szz)} SZZ links, {len(rev)} revert links")
@@ -145,8 +156,20 @@ def main(argv: list[str] | None = None) -> int:
             [h for _, h, _ in stack], [d["signals"]["risk_score"] for _, _, d in stack],
             [d["p"] for _, _, d in stack], [l.risky for l, _, _ in stack],
         )
+        from respwn.hybrid import fast_track_cut
+        from respwn_eval.fasttrack import rolling_combined_scores
+
+        labelled = [l for l, _ in rows if l.sha in oot]
+        model.cut_history = fast_track_cut([oot[l.sha] for l in labelled], [l.risky for l in labelled])
+        n_safe = sum(not l.risky for l in labelled)
+        s_safe = max(1, sum(not l.risky for l, _, _ in stack))
+        comb = rolling_combined_scores([(l, h, d, 1.0 if l.risky else n_safe / s_safe) for l, h, d in stack],
+                                       years=sorted({replay.year_of(l.commit_time) for l, _, _ in stack}))
+        cl = [l for l, _, _ in stack if l.sha in comb]
+        model.cut_combined = fast_track_cut([comb[l.sha] for l in cl], [l.risky for l in cl])
         model.save(args.out)
         print(f"history model on {len(rows)} commits, stack on {len(stack)} commits with {args.llm_model} -> {args.out}")
+        print(f"fast-track cut-offs: history {model.cut_history:.4f}, combined {model.cut_combined:.4f}")
     elif args.cmd == "train-general":
         from respwn_eval.general import train_general
 
@@ -154,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "onboard":
         from respwn_eval.onboard import onboard
 
-        print(json.dumps(onboard(repo, args.general, args.out, args.db), indent=2))
+        print(json.dumps(onboard(repo, args.general, args.out, args.db, fixes=args.fixes), indent=2))
     elif args.cmd == "run":
         report = replay.evaluate(store, replay.ts(args.start), replay.ts(args.end), replay.ts(args.recent_from))
         print(json.dumps(report, indent=2) if args.json else replay.render_markdown(report))

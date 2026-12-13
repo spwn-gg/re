@@ -61,7 +61,7 @@ def test_szz_labels_blame_the_changed_line(make_repo):
 def test_onboard_keeps_general_model_below_label_threshold(make_repo, tmp_path):
     repo, _ = _repo_with_bug(make_repo)
     general = _general(tmp_path / "general.pkl")
-    out = onboard_mod.onboard(repo, general, tmp_path / "a.pkl", tmp_path / "a.sqlite")
+    out = onboard_mod.onboard(repo, general, tmp_path / "a.pkl", tmp_path / "a.sqlite", fixes="keyword")
     assert out["mode"] == "general" and out["risky"] == 1
     assert HybridModel.load(tmp_path / "a.pkl").mode == "general"
 
@@ -77,3 +77,35 @@ def test_match_mean_keeps_ranking_and_moves_scale():
     r = match_mean(Inner(), rows, 0.03)
     out = r.predict(rows)
     assert abs(sum(out) / 4 - 0.03) < 1e-4 and out == sorted(out)
+
+
+def test_fixclass_caches_answers_and_szz_uses_them(make_repo, tmp_path, monkeypatch):
+    from respwn_eval import fixclass
+    from respwn_eval.silver import szz_links
+    from respwn_eval.store import Store
+
+    repo, shas = _repo_with_bug(make_repo)
+    calls = []
+    monkeypatch.setattr(fixclass, "classify", lambda r, s, m, v="message": (calls.append(s), (0.9 if s == shas[3] else 0.1, 0.0))[1])
+    st = Store(tmp_path / "f.sqlite")
+    out = fixclass.run(repo, st, shas, "typesafe/jev-1.14", workers=2)
+    assert out["done"] == 5 and fixclass.run(repo, st, shas, "typesafe/jev-1.14")["todo"] == 0
+    fixes = {s for s, p in fixclass.cached(st, "typesafe/jev-1.14").items() if p >= 0.5}
+    links = szz_links(repo, since="2000-01-01", fix_shas=fixes, workers=1)
+    assert {(l.fix_sha, l.bug_sha) for l in links} == {(shas[3], shas[1])}
+
+
+def test_top_share_takes_most_confident_fixes():
+    from respwn_eval.fixclass import top_share
+
+    p = {f"s{i}": i / 100 for i in range(100)}
+    assert top_share(p, 0.11) == {f"s{i}" for i in range(89, 100)}
+
+
+def test_bug_fix_rule_ignores_ticket_refs_and_docs():
+    from respwn_eval.silver import is_bug_fix
+
+    assert is_bug_fix("Fixed #1234 -- Fixed crash in QuerySet.update()")
+    assert not is_bug_fix("Fixed #1234 -- Added support for JSONField lookups.")
+    assert not is_bug_fix("DOC: fix slashes in read_csv docs (#13761)")
+    assert is_bug_fix("BUG: DateOffset(n) not defaulting to days (#45909)")
