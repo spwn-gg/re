@@ -18,11 +18,13 @@ review lightly.
 All numbers are out-of-time: trained on earlier years, tested on later ones. PR-AUC is the main
 metric; a random guess scores the share of risky changes. Flask and pandas: 2021-25, per-repo
 history model, LLM verdict stacked by the general model; Groundhog alone scores 0.153 and 0.248
-there (details: [docs/szz-repos-llm.txt](docs/szz-repos-llm.txt)).
+there (details: [docs/szz-repos-llm.txt](docs/szz-repos-llm.txt)). On Django 2023-25, Groundhog
+alone scores 0.233 and the history model 0.209; the combined score needs two closed years to train its
+stack, so it starts in 2023.
 
 | repo | labels | random | diff size | history model | history + LLM verdict |
 |---|---|---|---|---|---|
-| Django 2021-25 | confirmed regressions | 0.039 | 0.116 | 0.186 | **0.261** |
+| Django 2021-25 | confirmed regressions | 0.039 | 0.116 | 0.179 | **0.248** (2023-25) |
 | QEMU | confirmed regressions | 0.035 | 0.080 | 0.105 | **0.182** (2023-25) |
 | flask (never seen in training) | `git blame` guesses | 0.027 | 0.109 | 0.211 | **0.216** |
 | pandas (never seen in training) | `git blame` guesses | 0.092 | 0.196 | 0.302 | **0.310** |
