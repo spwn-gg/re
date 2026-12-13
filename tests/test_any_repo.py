@@ -100,3 +100,12 @@ def test_top_share_takes_most_confident_fixes():
 
     p = {f"s{i}": i / 100 for i in range(100)}
     assert top_share(p, 0.11) == {f"s{i}" for i in range(89, 100)}
+
+
+def test_bug_fix_rule_ignores_ticket_refs_and_docs():
+    from respwn_eval.silver import is_bug_fix
+
+    assert is_bug_fix("Fixed #1234 -- Fixed crash in QuerySet.update()")
+    assert not is_bug_fix("Fixed #1234 -- Added support for JSONField lookups.")
+    assert not is_bug_fix("DOC: fix slashes in read_csv docs (#13761)")
+    assert is_bug_fix("BUG: DateOffset(n) not defaulting to days (#45909)")

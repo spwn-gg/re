@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     roll.add_argument("--json", action="store_true")
     roll.add_argument("--train-labels", choices=TRAIN_LABELS, default=DEFAULT_TRAIN_LABELS)
     sv = sub.add_parser("silver", help="build silver links (SZZ blame tracing and reverts), ~1 minute")
-    sv.add_argument("--fixes", choices=("jev", "keyword"), default="jev",
+    sv.add_argument("--fixes", choices=("keyword", "jev"), default="keyword",
                     help="which commits are bug fixes for SZZ (jev sends commit messages to OpenRouter)")
     tr = sub.add_parser("train", help="train a model on every commit whose label window has closed")
     tr.add_argument("--kind", choices=("logistic", "boosted"), default="logistic")
@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     ob = sub.add_parser("onboard", help="set up scoring for any repo (general model, or per-repo once it has labels)")
     ob.add_argument("--general", default="data/general.pkl")
     ob.add_argument("--out", required=True)
-    ob.add_argument("--fixes", choices=("jev", "keyword"), default="jev",
+    ob.add_argument("--fixes", choices=("keyword", "jev"), default="keyword",
                     help="how to find bug fixes in repos without culprit references (jev sends commit messages to OpenRouter)")
     for name in ("extract", "run"):
         sp = sub.add_parser(name)

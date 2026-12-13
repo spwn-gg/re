@@ -47,9 +47,9 @@ def szz_labels(repo, merges: str, horizon_days: int = 365, fix_shas: set[str] | 
 
 
 def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db_path: str | Path,
-            fixes: str = "jev") -> dict:
-    """``fixes``: how SZZ repos find bug fixes. "jev" (default) sends commit messages to OpenRouter;
-    "keyword" keeps everything local."""
+            fixes: str = "keyword") -> dict:
+    """``fixes``: how SZZ repos find bug fixes. "keyword" (default, Mark's decision 2026-12-13) keeps
+    everything local; "jev" sends commit messages to OpenRouter."""
     repo = Path(repo)
     prof = detect(repo)
     store = Store(db_path)

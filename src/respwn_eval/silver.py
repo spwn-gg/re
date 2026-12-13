@@ -34,8 +34,18 @@ class SilverLink:
     source: str  # "revert" | "szz"
 
 
+# Which commits count as bug fixes for SZZ (Mark's decision 2026-12-13: a keyword rule, no LLM).
+# Issue-closing references ("Fixed #123", "Fixes gh-45") mark every kind of ticket, features too
+# (Django uses "Fixed #N --" on most commits), so they are ignored; so are docs/test/lint-only fixes.
+# Django, SZZ-only training tested on confirmed regressions: 0.163 PR-AUC vs 0.138 for plain keywords.
+TICKET_REF = re.compile(r"\b(fix(e[sd])?|close[sd]?|resolve[sd]?|refs?)\s*(#|gh-?|issue\s*#?)\d+[,:]?", re.I)
+NOT_CODE = re.compile(
+    r"\b(docs?|documentation|typos?|spelling|grammar|comments?|docstrings?|readme|changelog|lint|flake8|pep8|"
+    r"isort|black|style|formatting|whitespace|warnings?|tests?|ci|build)\b", re.I)
+
+
 def is_bug_fix(subject: str) -> bool:
-    return is_fix_subject(subject)
+    return is_fix_subject(TICKET_REF.sub("", subject)) and not NOT_CODE.search(subject)
 
 
 def revert_links(repo: str | Path, merges: str = "first-parent") -> list[SilverLink]:
