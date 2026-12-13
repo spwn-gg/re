@@ -14,17 +14,35 @@ review lightly.
 
 ## How well it works
 
-Measured out-of-time (trained on earlier years, tested on later ones) against confirmed
-regressions. PR-AUC, where a random guess scores the share of risky changes (2-4%):
+All numbers are out-of-time: trained on earlier years, tested on later ones. PR-AUC is the main
+metric; a random guess scores the share of risky changes.
 
-| repo | history model | history + LLM verdict |
-|---|---|---|
-| Django 2021-25 | 0.186 | 0.261 |
-| QEMU | 0.105 | 0.182 |
+| repo | labels | random | diff size | history model | history + LLM verdict |
+|---|---|---|---|---|---|
+| Django 2021-25 | confirmed regressions | 0.039 | 0.116 | 0.186 | **0.261** |
+| QEMU | confirmed regressions | 0.035 | 0.080 | 0.105 | **0.182** (2023-25) |
+| flask (never seen in training) | `git blame` guesses | 0.033 | 0.166 | 0.239 | not run |
+| pandas (never seen in training) | `git blame` guesses | 0.116 | 0.230 | 0.336 | not run |
 
-On Django the combined score can fast-track about half of all changes while letting through
-only 5% of the risky ones. Details: [docs/fast-track.md](docs/fast-track.md),
-[docs/any-repo.md](docs/any-repo.md), [docs/m3-decision-models.md](docs/m3-decision-models.md).
+**Fast-track.** Share of changes respwn can mark safe while letting through at most 5% of the
+risky ones: Django 49%, QEMU 35%, pandas 37%, flask about 60%. On Django the fast-tracked half has
+a risky rate of 0.37%, ten times below the 3.9% average.
+
+Details: [docs/any-repo.md](docs/any-repo.md), [docs/fast-track.md](docs/fast-track.md),
+[docs/m3-decision-models.md](docs/m3-decision-models.md), [docs/oos-qemu.md](docs/oos-qemu.md).
+
+## For teams: one line in your regression fixes
+
+respwn reads only git, so it learns from what your commit messages say. When a change fixes a
+regression, name the change that caused it, on its own line, using its sha on main:
+
+```
+Fixes: a1b2c3d4e5f6 ("Validate required form fields")
+```
+
+With 100+ of these in three years, respwn labels your repo from them directly instead of guessing
+with `git blame`. Make sure your squash settings keep the PR description in the commit. Merge
+settings, a PR template and a commit hook to copy: **[docs/adopting.md](docs/adopting.md)**.
 
 ## Quick start on your repo
 
@@ -45,19 +63,6 @@ not make yourself.
 The LLM verdict uses `baseten/groundhog-1` through [OpenRouter](https://openrouter.ai) and your
 own `OPENROUTER_API_KEY`. It sends the commit message and diff. Without a key, or with
 `--no-llm`, the history model alone is used.
-
-## Help respwn learn: name the culprit when you fix a regression
-
-respwn reads only git. The single most useful habit is a trailer on every regression fix:
-
-```
-Fixes: a1b2c3d4e5f6 ("Validate required form fields")
-```
-
-using the sha of the breaking change as it appears on your main branch. With enough of these
-(100+ in three years) respwn labels your repo from them directly instead of guessing with
-`git blame`. Merge settings, a PR template and a commit hook to copy are in
-**[docs/adopting.md](docs/adopting.md)**.
 
 ## How it works
 
