@@ -46,7 +46,7 @@ def szz_labels(repo, merges: str, horizon_days: int = 365, fix_shas: set[str] | 
     return out
 
 
-def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db_path: str | Path,
+def onboard(repo: str | Path, general_path: str | Path | None, out_path: str | Path, db_path: str | Path,
             fixes: str = "keyword") -> dict:
     """``fixes``: how SZZ repos find bug fixes. "keyword" (default, Mark's decision 2026-12-13) keeps
     everything local; "jev" sends commit messages to OpenRouter."""
@@ -65,6 +65,10 @@ def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db
     store.save_labels(labels, 365)
     replay.extract_history(repo, store, merges=prof.merges)
     risky = sum(l.risky for l in labels)
+    if general_path is None:
+        from respwn.modelfile import default_general
+
+        general_path = default_general()
     general = HybridModel.load(general_path)
     model = copy.deepcopy(general)
     mode = "general"

@@ -8,7 +8,6 @@ will need a fix within a year.
 from __future__ import annotations
 
 import math
-import pickle
 from pathlib import Path
 
 import numpy as np
@@ -79,11 +78,16 @@ class RiskModel:
         return dict(zip(self.feature_names, lr.coef_[0].tolist()))
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_bytes(pickle.dumps(self))
+        """``.json`` writes safe JSON weights (respwn.modelfile); any other suffix writes a pickle."""
+        from respwn.modelfile import save_model
+
+        save_model(self, path)
 
     @staticmethod
     def load(path: str | Path) -> "RiskModel":
-        return pickle.loads(Path(path).read_bytes())
+        from respwn.modelfile import load_model
+
+        return load_model(path)
 
 
 def _logit(p):

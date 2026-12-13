@@ -1,13 +1,18 @@
 """Isolation guards: the benchmark must never write to the upstream project.
 
-Checks run before every eval command:
-- no code host tokens in the environment, so nothing can authenticate upstream;
-- every remote of the benchmark clone has its push URL disabled.
+Mark's rule: nothing is ever sent to the Django project (or the other benchmark projects).
+On a benchmark clone, every eval command checks that:
+- no code host tokens are in the environment, so nothing can authenticate upstream;
+- every remote of the clone has its push URL disabled.
+
+A team's own repository is not a benchmark, so these checks are skipped there (Mark's decision,
+2026-12-13). respwn only runs read-only git commands on any repo either way.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -15,8 +20,34 @@ TOKEN_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITLAB_TOKEN",
 DISABLED_PUSH_URL = "no-push://disabled"
 
 
+# Upstream projects used as benchmarks. A clone whose remotes point at one of these, or whose
+# push URL is already disabled, or that holds Django's source tree, gets the full checks.
+BENCHMARK_REMOTES = re.compile(
+    r"(github\.com|gitlab\.com)[/:](django/django|qemu/qemu|qemu-project/qemu|pallets/flask|pandas-dev/pandas)(\.git)?/?$"
+    r"|git\.qemu\.org|qemu\.org/git", re.IGNORECASE)
+
+
 class IsolationError(RuntimeError):
     pass
+
+
+def is_benchmark(repo: str | Path) -> bool:
+    repo = Path(repo)
+    out = subprocess.run(["git", "-C", str(repo), "remote", "-v"], capture_output=True, text=True, check=True).stdout
+    for line in out.splitlines():
+        _, url, _ = line.split()
+        if url == DISABLED_PUSH_URL or BENCHMARK_REMOTES.search(url):
+            return True
+    return (repo / "django" / "__init__.py").exists() and (repo / "django" / "db").is_dir()
+
+
+def guard(repo: str | Path, env: dict[str, str] | None = None) -> bool:
+    """Run both checks if ``repo`` is a benchmark clone. Returns whether it is one."""
+    if not is_benchmark(repo):
+        return False
+    check_environment(env)
+    check_clone(repo)
+    return True
 
 
 def check_environment(env: dict[str, str] | None = None) -> None:

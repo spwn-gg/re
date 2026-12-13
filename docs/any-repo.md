@@ -4,9 +4,8 @@ Mark's decision (2026-12-12): a new repo is scored by a **general model** pooled
 benchmark repos, and switches to a **per-repo history model** once it has enough labels of its own.
 
 ```sh
-respwn-eval --repo path/to/repo clone                                   # local clone, push disabled
-respwn-eval --repo path/to/repo --db data/x.sqlite onboard --out data/x.pkl
-respwn score --repo path/to/repo --model data/x.pkl HEAD
+respwn-eval --repo path/to/repo --db data/x.sqlite onboard --out data/x.json
+respwn score --repo path/to/repo --model data/x.json HEAD
 ```
 
 `onboard` does everything in one pass:

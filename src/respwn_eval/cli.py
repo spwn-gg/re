@@ -9,7 +9,7 @@ from pathlib import Path
 
 from respwn_eval import replay
 from respwn_eval.labels import build_labels
-from respwn_eval.safety import check_clone, check_environment, prepare_clone
+from respwn_eval.safety import check_environment, guard, prepare_clone
 from respwn_eval.store import Store
 from respwn.regressions import DEFAULT_MODE, MODES
 
@@ -59,8 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     tg.add_argument("--train-from", default="2015-01-01,2018-01-01", help="per db: first year with reliable labels")
     tg.add_argument("--out", default="data/general.pkl")
     ob = sub.add_parser("onboard", help="set up scoring for any repo (general model, or per-repo once it has labels)")
-    ob.add_argument("--general", default="data/general.pkl")
-    ob.add_argument("--out", required=True)
+    ob.add_argument("--general", default=None, help="general model file (default: the one bundled with respwn)")
+    ob.add_argument("--out", required=True, help="model file to write; .json for safe weights, .pkl otherwise")
+    ex = sub.add_parser("export-json", help="convert a model you trained (.pkl) to JSON weights that are safe to share")
+    ex.add_argument("model")
+    ex.add_argument("out")
     ob.add_argument("--fixes", choices=("keyword", "jev"), default="keyword",
                     help="how to find bug fixes in repos without culprit references (jev sends commit messages to OpenRouter)")
     for name in ("extract", "run"):
@@ -72,8 +75,9 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
 
-    check_environment()
     repo = Path(args.repo)
+    if args.cmd in ("clone", "train-general"):
+        check_environment()
     if args.cmd == "clone":
         prepare_clone(DJANGO_URL, repo)
         print(f"cloned to {repo} with push disabled")
@@ -83,7 +87,13 @@ def main(argv: list[str] | None = None) -> int:
 
         print(train_general(args.dbs.split(","), args.train_from.split(","), args.out))
         return 0
-    check_clone(repo)
+    if args.cmd == "export-json":
+        from respwn.modelfile import load_model, save_json
+
+        save_json(load_model(args.model), args.out)
+        print(f"wrote {args.out}")
+        return 0
+    guard(repo)
     store = Store(args.db)
 
     if args.cmd == "labels":
