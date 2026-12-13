@@ -28,12 +28,12 @@ from respwn_eval.store import Store
 MIN_RISKY = 50  # QEMU: a repo-only model beats the general one from about 50 risky labels
 
 
-def szz_labels(repo, merges: str, horizon_days: int = 365) -> list[Label]:
+def szz_labels(repo, merges: str, horizon_days: int = 365, fix_shas: set[str] | None = None) -> list[Label]:
     from respwn_eval.silver import szz_links
 
     commits = mainline(repo, merges=merges)
     now = max(t for _, t in commits)
-    links = szz_links(repo, since="2000-01-01", merges=merges)
+    links = szz_links(repo, since="2000-01-01", merges=merges, fix_shas=fix_shas)
     by_bug: dict[str, list] = {}
     for l in links:
         by_bug.setdefault(l.bug_sha, []).append(l)
@@ -46,11 +46,22 @@ def szz_labels(repo, merges: str, horizon_days: int = 365) -> list[Label]:
     return out
 
 
-def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db_path: str | Path) -> dict:
+def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db_path: str | Path,
+            fixes: str = "jev") -> dict:
+    """``fixes``: how SZZ repos find bug fixes. "jev" (default) sends commit messages to OpenRouter;
+    "keyword" keeps everything local."""
     repo = Path(repo)
     prof = detect(repo)
     store = Store(db_path)
-    labels = build_labels(repo, merges=prof.merges) if prof.label_source == "explicit" else szz_labels(repo, prof.merges)
+    if prof.label_source == "explicit":
+        labels = build_labels(repo, merges=prof.merges)
+    else:
+        fix_shas = None
+        if fixes == "jev":
+            from respwn_eval import fixclass
+
+            fix_shas = fixclass.jev_fixes(repo, store, [s for s, _ in mainline(repo, merges=prof.merges)])
+        labels = szz_labels(repo, prof.merges, fix_shas=fix_shas)
     store.save_labels(labels, 365)
     replay.extract_history(repo, store, merges=prof.merges)
     risky = sum(l.risky for l in labels)
@@ -70,4 +81,4 @@ def onboard(repo: str | Path, general_path: str | Path, out_path: str | Path, db
     model.profile = prof
     model.mode = mode
     model.save(out_path)
-    return {"profile": prof.__dict__, "labelled": len(labels), "risky": risky, "mode": mode, "model": str(out_path)}
+    return {"profile": prof.__dict__, "fixes": fixes if prof.label_source == "szz" else "n/a", "labelled": len(labels), "risky": risky, "mode": mode, "model": str(out_path)}

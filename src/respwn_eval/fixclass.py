@@ -17,6 +17,11 @@ from respwn.llm import decide
 from respwn.snapshot import RepoSnapshot
 
 VERSION = 1
+MODEL = "typesafe/jev-1.14"
+# Django test (fixes from Jev, SZZ-only training, tested on confirmed regressions): the top 11% scored
+# PR-AUC 0.167 vs 0.155 at 6%, 0.159 at 18%, 0.138 for the keyword rule. A share, not a probability
+# cut-off, because Jev's confidence differs by repo (flask: 1% of commits at p >= 0.95; pandas 11%).
+FIX_SHARE = 0.11
 QUESTIONS = {
     "is_fix": {
         "type": "noul",
@@ -93,3 +98,18 @@ def run(repo, store, shas: list[str], model: str, variant: str = "message", work
             store.db.commit()
             print(f"  {done}/{len(todo)} classified, ${spent:.3f}", flush=True)
     return {"done": done, "todo": len(todo), "spent": round(spent, 4), "errors": errors[:5], "n_errors": len(errors)}
+
+
+def top_share(p: dict[str, float], share: float = FIX_SHARE) -> set[str]:
+    """The ``share`` of commits Jev is most confident are bug fixes."""
+    order = sorted(p, key=lambda s: -p[s])
+    return set(order[: int(share * len(order))])
+
+
+def jev_fixes(repo, store, shas: list[str], model: str = MODEL, budget: float = 2.0) -> set[str]:
+    """Classify (cached) and return the most likely bug fixes among ``shas``."""
+    out = run(repo, store, shas, model, budget=budget)
+    if out["n_errors"] > 0.02 * max(1, len(shas)):
+        raise RuntimeError(f"too many classifier errors: {out['errors']}")
+    have = cached(store, model)
+    return top_share({s: have[s] for s in shas if s in have})
